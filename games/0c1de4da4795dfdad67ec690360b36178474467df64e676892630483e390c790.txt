@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<!-- muse-factory:v1 -->
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>彗星电台 · 记忆回声 · 12 关</title><meta name="description" content="看完星球闪烁的顺序，再依次点击回应。点错可以重播，试试一遍收齐整段信号。">
+<style>body{margin:0;overflow:hidden;background:#0c1a32}canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:pointer}</style>
+</head><body><canvas>看完星球闪烁的顺序，再依次点击回应。点错可以重播，试试一遍收齐整段信号。</canvas><script>(function(){const modules = Object.create(null); function require(id){return modules[id]}
+{const module={}; (function(){
+'use strict'
+
+// Douyin provides one rewarded-video instance for an entire runtime.
+const activeAds = new WeakSet()
+const count = (n) => Number.isSafeInteger(n) && n >= 0
+const eventName = (name) => typeof name === 'string' && /^[a-zA-Z][\w.-]{0,109}$/.test(name)
+
+function attributes(fields) {
+  const result = {}
+  if (!fields || typeof fields !== 'object') return result
+  for (const key of Object.keys(fields).slice(0, 16)) {
+    if (!eventName(key) || key === 'game_id') continue
+    const value = fields[key]
+    if (Number.isFinite(value) || typeof value === 'boolean') result[key] = value
+    if (typeof value === 'string') result[key] = value.slice(0, 128)
+  }
+  return result
+}
+
+function createServices({ gameId, tt, storage, adUnitId, onEvent, reportEvents, rankZone }) {
+  if (typeof gameId !== 'string' || !gameId.trim()) throw new TypeError('Missing gameId')
+  const prefix = 'muse.factory.v1.' + gameId + '.'
+  let destroyed = false
+  let cancelAd, cancelRank
+
+  function read(key) {
+    try {
+      const data = storage ? storage.getItem(prefix + key) : tt && tt.getStorageSync(prefix + key)
+      const rows = typeof data === 'string' ? JSON.parse(data) : data
+      if (Array.isArray(rows)) return rows
+    } catch (_) {}
+    return []
+  }
+
+  function write(key, rows) {
+    try {
+      if (storage) storage.setItem(prefix + key, JSON.stringify(rows))
+      else if (tt) tt.setStorageSync(prefix + key, JSON.stringify(rows))
+    } catch (_) {} // Private browsing or full storage: keep the current session playable.
+  }
+
+  const log = read('events')
+    .slice(-100)
+    .filter((e) => e && e.gameId === gameId && eventName(e.name) && count(e.at))
+    .map((e) => ({ name: e.name, gameId, at: e.at, fields: attributes(e.fields) }))
+  const copyEvent = (e) => ({ ...e, fields: { ...e.fields } })
+  const events = () => log.map(copyEvent)
+
+  function track(name, fields) {
+    if (destroyed || !eventName(name)) return
+    const entry = { name, gameId, at: Date.now(), fields: attributes(fields) }
+    log.push(entry)
+    if (log.length > 100) log.shift()
+    write('events', log)
+    if (reportEvents === true && tt && typeof tt.reportAnalytics === 'function') {
+      try {
+        tt.reportAnalytics(name, { ...entry.fields, game_id: gameId })
+      } catch (_) {}
+    }
+    if (typeof onEvent === 'function') {
+      try {
+        Promise.resolve(onEvent(copyEvent(entry))).catch(() => {})
+      } catch (_) {}
+    }
+  }
+
+  const best = (rows) => rows.sort((a, b) => b.score - a.score || b.level - a.level).slice(0, 10)
+  let scores = best(
+    read('scores')
+      .filter((s) => s && count(s.score) && count(s.level))
+      .map(({ score, level }) => ({ score, level })),
+  )
+  const leaderboard = () => scores.map((s) => ({ ...s }))
+
+  function record(score, level) {
+    if (
+      !destroyed &&
+      count(score) &&
+      count(level) &&
+      !scores.some((s) => s.level === level && s.score === score)
+    ) {
+      scores = best(scores.concat({ score, level }))
+      write('scores', scores)
+    }
+    return leaderboard()
+  }
+
+  function canReward() {
+    return !!(
+      !destroyed &&
+      tt &&
+      typeof tt.createRewardedVideoAd === 'function' &&
+      typeof adUnitId === 'string' &&
+      adUnitId.trim() &&
+      !activeAds.has(tt)
+    )
+  }
+
+  function rewarded() {
+    if (!canReward()) {
+      const reason = destroyed ? 'destroyed' : activeAds.has(tt) ? 'busy' : 'unavailable'
+      return Promise.resolve({ granted: false, reason })
+    }
+    activeAds.add(tt)
+    return new Promise((resolve) => {
+      let ad,
+        started = false,
+        shown = false,
+        closed = false,
+        done = false
+      const timeout = setTimeout(() => finish('timeout'), 120000)
+      const onError = () => finish('error')
+      const onClose = (result) => {
+        if (closed || done || !started) return
+        closed = true
+        if (!result || result.isEnded !== true) finish('skipped')
+        else if (shown) finish('completed')
+      }
+      function finish(reason) {
+        if (done) return
+        done = true
+        clearTimeout(timeout)
+        cancelAd = null
+        if (!ad) activeAds.delete(tt)
+        else {
+          try {
+            ad.offClose(onClose)
+          } catch (_) {}
+          try {
+            ad.offError(onError)
+          } catch (_) {}
+          // Don't reuse an instance until the SDK confirms it has been destroyed.
+          try {
+            Promise.resolve(ad.destroy()).then(
+              () => activeAds.delete(tt),
+              () => {},
+            )
+          } catch (_) {}
+        }
+        resolve({ granted: reason === 'completed', reason })
+      }
+      cancelAd = () => finish('destroyed')
+      try {
+        ad = tt.createRewardedVideoAd({ adUnitId: adUnitId.trim() })
+        if (!ad || typeof ad.destroy !== 'function') return finish('unavailable')
+        ad.onError(onError)
+        if (done) return
+        ad.onClose(onClose)
+        if (done) return
+        started = true
+        ad.show().then(() => {
+          shown = true
+          if (closed) finish('completed')
+        }, onError)
+      } catch (_) {
+        onError()
+      }
+    })
+  }
+
+  // Explicit operations only. Old SDKs may ignore zoneId and write to the live leaderboard.
+  function rank(method, params) {
+    if (
+      destroyed ||
+      cancelRank ||
+      !tt ||
+      typeof rankZone !== 'string' ||
+      !rankZone.trim() ||
+      typeof tt[method] !== 'function' ||
+      typeof tt.login !== 'function'
+    )
+      return Promise.resolve(false)
+    try {
+      const [major, minor] = tt.getSystemInfoSync().SDKVersion.split('.').map(Number)
+      if (!(major > 3 || (major === 3 && minor >= 5))) return Promise.resolve(false)
+    } catch (_) {
+      return Promise.resolve(false)
+    }
+    return new Promise((resolve) => {
+      const timeout = setTimeout(fail, 15000)
+      let requested = false
+      function finish(ok) {
+        if (cancelRank !== fail) return
+        clearTimeout(timeout)
+        cancelRank = null
+        resolve(ok)
+      }
+      function fail() {
+        finish(false)
+      }
+      cancelRank = fail
+      function success(login) {
+        if (cancelRank !== fail || requested) return
+        if (!login || login.isLogin !== true) return fail()
+        requested = true
+        try {
+          tt[method]({
+            ...params,
+            dataType: 0,
+            zoneId: rankZone.trim(),
+            success: () => finish(true),
+            fail,
+          })
+        } catch (_) {
+          fail()
+        }
+      }
+      try {
+        tt.login({ force: false, success, fail })
+      } catch (_) {
+        fail()
+      }
+    })
+  }
+
+  function submitRank(score) {
+    if (!count(score) || score === 0 || score >= 2147483647) return Promise.resolve(false)
+    return rank('setImRankData', { value: String(score) })
+  }
+
+  function showRank() {
+    return rank('getImRankList', { rankType: 'all', relationType: 'default', suffix: '分' })
+  }
+
+  function destroy() {
+    destroyed = true
+    if (cancelAd) cancelAd()
+    if (cancelRank) cancelRank()
+  }
+
+  return { track, events, record, leaderboard, rewarded, canReward, submitRank, showRank, destroy }
+}
+
+module.exports = { createServices }
+
+})();modules["./services"]=module.exports;}
+{const module={}; (function(){
+// Pure game protocols. A level is a JSON value. No timers, storage or rendering here.
+function random(seed) {
+  let s = seed >>> 0
+  return (n) => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0
+    return Math.floor((s / 4294967296) * n)
+  }
+}
+function around(i, n) {
+  const x = i % n,
+    y = Math.floor(i / n)
+  return [x && -1, x < n - 1 && 1, y && -n, y < n - 1 && n].filter(Boolean).map((d) => i + d)
+}
+function shuffle(list, rng) {
+  for (let i = list.length - 1; i; i--) {
+    const j = rng(i + 1)
+    ;[list[j], list[i]] = [list[i], list[j]]
+  }
+  return list
+}
+function toggle(lights, n, cell) {
+  for (const i of [cell, ...around(cell, n)]) lights[i] = !lights[i]
+}
+const all = (n) => Array.from({ length: n * n }, (_, i) => i)
+const last = (path) => path[path.length - 1]
+const modes = {
+  route: {
+    make(stage, rng) {
+      const n = stage <= 3 ? 3 : stage <= 7 ? 4 : 5
+      const length = Math.min(n * n - 1, 5 + Math.floor(stage * 1.5))
+      // Backtrack from a random launch pad. The actual layout always has a witness.
+      const path = [rng(n * n)]
+      function extend() {
+        if (path.length === length) return true
+        for (const next of shuffle(around(last(path), n), rng)) {
+          if (path.includes(next)) continue
+          path.push(next)
+          if (extend()) return true
+          path.pop()
+        }
+        return false
+      }
+      if (!extend()) throw Error('找不到可通行的航线')
+      return { n, solution: path }
+    },
+    start(l) {
+      return { path: [l.solution[0]] }
+    },
+    move(l, s, i) {
+      const p = s.path
+      if (p.length > 1 && i === p[p.length - 2]) return { path: p.slice(0, -1) }
+      if (!around(last(p), l.n).includes(i) || !l.solution.includes(i) || p.includes(i)) return
+      if (i === last(l.solution) && p.length !== l.solution.length - 1) return
+      return { path: p.concat(i) }
+    },
+    won(l, s) {
+      return s.path.length === l.solution.length
+    },
+    hint(l, s) {
+      // Follow a known path; undo a detour one step at a time.
+      return s.path.some((x, i) => x !== l.solution[i])
+        ? s.path[s.path.length - 2]
+        : l.solution[s.path.length]
+    },
+    signature(l) {
+      return [l.n, l.solution[0], last(l.solution), l.solution.slice().sort()]
+    },
+    solution(l) {
+      return l.solution.slice(1)
+    },
+  },
+  lamps: {
+    make(stage, rng) {
+      const n = stage <= 4 ? 3 : stage <= 9 ? 4 : 5
+      const solution = shuffle(all(n), rng).slice(0, Math.min(10, Math.ceil(stage / 2) + 1))
+      const lights = all(n).map(() => true)
+      for (const i of solution) toggle(lights, n, i)
+      return { n, solution, lights }
+    },
+    start(l) {
+      return { lights: l.lights.slice(), remaining: l.solution.slice() }
+    },
+    move(l, s, i) {
+      const lights = s.lights.slice()
+      toggle(lights, l.n, i)
+      // Switches commute. Applying a switch twice cancels it, even after a wrong move.
+      const remaining = s.remaining.includes(i)
+        ? s.remaining.filter((x) => x !== i)
+        : s.remaining.concat(i)
+      return { lights, remaining }
+    },
+    won(l, s) {
+      return s.lights.every(Boolean)
+    },
+    hint(l, s) {
+      return s.remaining[0]
+    },
+    signature(l) {
+      return l.lights
+    },
+    solution(l) {
+      return l.solution
+    },
+  },
+  echo: {
+    make(stage, rng) {
+      const solution = []
+      for (let i = 0; i < Math.min(10, 3 + Math.floor(stage / 2)); i++) {
+        let value = rng(4)
+        if (value === last(solution)) value = (value + 1 + rng(3)) % 4
+        solution.push(value)
+      }
+      return { n: 2, solution }
+    },
+    start() {
+      return { matched: 0, misses: 0 }
+    },
+    move(l, s, i) {
+      return i === l.solution[s.matched]
+        ? { ...s, matched: s.matched + 1 }
+        : { matched: 0, misses: s.misses + 1 }
+    },
+    won(l, s) {
+      return s.matched === l.solution.length
+    },
+    hint(l, s) {
+      return l.solution[s.matched]
+    },
+    signature(l) {
+      return l.solution
+    },
+    solution(l) {
+      return l.solution
+    },
+  },
+}
+
+function createRound(kind, level) {
+  const rule = modes[kind]
+  let state = rule.start(level),
+    moves = 0
+  return {
+    get state() {
+      return state
+    },
+    get moves() {
+      return moves
+    },
+    get won() {
+      return rule.won(level, state)
+    },
+    hint() {
+      return this.won ? undefined : rule.hint(level, state)
+    },
+    play(i) {
+      if (this.won || !Number.isInteger(i) || i < 0 || i >= level.n * level.n) return false
+      const next = rule.move(level, state, i)
+      if (!next) return false
+      moves++
+      state = next
+      return true
+    },
+  }
+}
+
+function generate({ kind, count, seed }) {
+  if (
+    typeof kind !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(modes, kind) ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 100 ||
+    !Number.isInteger(seed) ||
+    seed < 0 ||
+    seed > 0xffffffff
+  )
+    throw Error('请检查玩法、种子或关卡数量')
+  const seen = new Set(),
+    levels = [],
+    rule = modes[kind]
+  for (let stage = 1; stage <= count; stage++) {
+    const rng = random(seed + Math.imul(stage, 2654435761))
+    for (let tries = 0; tries < 100; tries++) {
+      const l = rule.make(stage, rng)
+      const key = JSON.stringify(rule.signature(l))
+      const round = createRound(kind, l)
+      if (seen.has(key) || round.won) continue
+      for (const i of rule.solution(l)) {
+        if (round.won) break
+        if (!round.play(i)) throw Error('关卡不可操作')
+      }
+      if (!round.won) throw Error('关卡不可解')
+      seen.add(key)
+      levels.push(l)
+      break
+    }
+    if (levels.length !== stage) throw Error('种子未能生成足够的独立关卡')
+  }
+  return levels
+}
+module.exports = { generate, createRound, modes, around }
+
+})();modules["./rules"]=module.exports;}
+{const module={}; (function(){
+// Logical portrait coordinates shared by touch, pointer and the Douyin canvas.
+const W = 390,
+  H = 718
+const palette = {
+  route: ['#64eed6', '#207f95', '#113e58'],
+  lamps: ['#ffd476', '#cd722e', '#633b37'],
+  echo: ['#ccaeff', '#7d64d6', '#412c6e'],
+}
+const names = { route: 'ORBIT', lamps: 'LUMEN', echo: 'RADIO' }
+const cream = '#fff7e3',
+  dim = '#a8bfd4',
+  ink = '#0a1830',
+  gold = '#ffd169'
+const pad = (n) => String(n).padStart(2, '0')
+const end = (p) => p[p.length - 1]
+const colors = ['#ff8c79', '#65e9df', '#ffd16a', '#b8a2ff']
+function draw(c, model) {
+  const { kind, title, count } = model.config
+  const { round, level, stage, message, highlighted, flashing, score, panel, records, busy } = model
+  const [accent, shade, deep] = palette[kind]
+  const hits = []
+  function box(x, y, w, h, r, fill, edge) {
+    c.beginPath()
+    c.moveTo(x + r, y)
+    for (const [a, b, d, e] of [
+      [x + w, y, x + w, y + h],
+      [x + w, y + h, x, y + h],
+      [x, y + h, x, y],
+      [x, y, x + w, y],
+    ])
+      c.arcTo(a, b, d, e, r)
+    c.closePath()
+    c.fillStyle = fill
+    c.fill()
+    if (edge) {
+      c.strokeStyle = edge
+      c.lineWidth = 1.4
+      c.stroke()
+    }
+  }
+  function circle(x, y, r, fill, edge, width = 1) {
+    c.beginPath()
+    c.arc(x, y, r, 0, Math.PI * 2)
+    c.fillStyle = fill
+    c.fill()
+    if (edge) {
+      c.strokeStyle = edge
+      c.lineWidth = width
+      c.stroke()
+    }
+  }
+  function line(points, color, width = 2, fill) {
+    c.beginPath()
+    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
+    if (fill) {
+      c.closePath()
+      c.fillStyle = fill
+      c.fill()
+    }
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.stroke()
+  }
+  function type(text, x, y, size = 16, color = cream, align = 'center', weight = 600, max = 345) {
+    c.fillStyle = color
+    c.font = weight + ' ' + size + 'px "PingFang SC", "Microsoft YaHei", sans-serif'
+    c.textAlign = align
+    c.textBaseline = 'middle'
+    c.fillText(String(text), x, y, max)
+  }
+  function sparkle(x, y, r, col) {
+    const points = []
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4,
+        len = i % 2 ? r * 0.34 : r
+      points.push([x + len * Math.cos(a), y + len * Math.sin(a)])
+    }
+    line(points, col, 1.5, col)
+  }
+  function ship(x, y, r) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(0.66)
+    c.scale(r / 22, r / 22)
+    line(
+      [
+        [-5, 11],
+        [0, 27],
+        [5, 11],
+      ],
+      gold,
+      2,
+      '#ff8966',
+    )
+    line(
+      [
+        [-9, 0],
+        [-18, 17],
+        [0, 12],
+        [18, 17],
+        [9, 0],
+      ],
+      '#ff937d',
+      1.5,
+      '#ff7066',
+    )
+    c.beginPath()
+    c.moveTo(0, -24)
+    c.quadraticCurveTo(16, -11, 10, 13)
+    c.lineTo(-10, 13)
+    c.quadraticCurveTo(-16, -11, 0, -24)
+    c.fillStyle = cream
+    c.fill()
+    circle(0, -3, 6, '#1c3e68', ink, 2)
+    circle(-1, -5, 2, accent)
+    c.restore()
+  }
+  function planet(x, y, r, col) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(-0.33)
+    circle(0, 0, r, col)
+    c.save()
+    c.beginPath()
+    c.arc(0, 0, r, 0, Math.PI * 2)
+    c.clip()
+    line(
+      [
+        [-r, 0.3 * r],
+        [r, 0.3 * r],
+      ],
+      'rgba(35,34,86,.16)',
+      r * 0.27,
+    )
+    line(
+      [
+        [-r, -0.6 * r],
+        [r, -0.6 * r],
+      ],
+      'rgba(255,255,255,.25)',
+      r * 0.2,
+    )
+    c.restore()
+    c.beginPath()
+    c.moveTo(-r * 0.93, -r * 0.25)
+    c.bezierCurveTo(-r * 2.8, r * 0.51, r * 2.8, r * 0.51, r * 0.93, -r * 0.25)
+    c.strokeStyle = cream
+    c.lineWidth = r * 0.105
+    c.stroke()
+    c.restore()
+  }
+  function button(id, label, x, y, w, h, primary = false) {
+    box(x, y + 4, w, h, 16, primary ? shade : '#081329')
+    box(x, y, w, h, 16, primary ? accent : '#213653', primary ? undefined : '#38516f')
+    type(label, x + w / 2, y + h / 2, 16, primary ? ink : cream, 'center', 700, w - 15)
+    hits.push({ id, x, y, w, h })
+  }
+  function atmosphere() {
+    const sky = c.createLinearGradient(0, 0, 0, H)
+    sky.addColorStop(0, '#0d1c36')
+    sky.addColorStop(0.56, deep)
+    sky.addColorStop(1, '#0c1a32')
+    c.fillStyle = sky
+    c.fillRect(0, 0, W, H)
+    for (let i = 0; i < 106; i++)
+      circle((i * 179) % W, (i * i * 53) % H, ((i % 4) + 1) * 0.37, 'rgba(211,239,255,.31)')
+    for (const [x, y] of [
+      [356, 111],
+      [267, 63],
+      [39, 691],
+      [333, 656],
+      [15, 173],
+    ])
+      sparkle(x, y, 4, cream)
+    planet(300, 102, 26, accent)
+    type('MUSE  /  ' + names[kind], 25, 34, 12, accent, 'left', 800)
+    type(title, 23, 79, 34, cream, 'left', 800, 242)
+    type('第 ' + pad(stage) + ' 关   /   ' + pad(count), 26, 119, 16, cream, 'left')
+    type('操作 ' + pad(round.moves) + ' 次', 163, 119, 14, dim, 'left')
+    box(25, 144, 340, 6, 3, '#2c4260')
+    box(25, 144, (340 * stage) / count, 6, Math.min(3, (170 * stage) / count), accent)
+  }
+  function grid() {
+    const { n, solution } = level
+    const s = round.state
+    const pitch = 316 / n,
+      r = pitch * 0.32
+    const pos = (i) => [37 + pitch * (0.5 + (i % n)), 183 + pitch * (0.5 + Math.floor(i / n))]
+    const route = kind === 'route'
+    box(23, 169, 344, 344, 32, '#0a172e', '#3c5470')
+    for (let i = 0; i < 65; i++)
+      circle(42 + ((i * 89) % 302), 184 + ((i * i * 61) % 314), 0.85, '#35455f')
+    if (route) {
+      for (const i of solution)
+        for (const j of [i + 1, i + n]) {
+          if (solution.includes(j) && (j > i + 1 || j % n)) line([pos(i), pos(j)], '#2a415e', 4)
+        }
+      if (s.path.length > 1) line(s.path.map(pos), accent, 7)
+    }
+    for (let i = 0; i < n * n; i++) {
+      const [x, y] = pos(i)
+      if (route && !solution.includes(i)) {
+        circle(x, y, 2.8, '#293853')
+        continue
+      }
+      hits.push({ id: i, x: x - pitch / 2, y: y - pitch / 2, w: pitch, h: pitch })
+      if (i === highlighted) circle(x, y, r * 1.36, '#253759', cream, 3)
+      if (route) {
+        const used = s.path.includes(i)
+        if (end(solution) === i) {
+          circle(x, y, r * 0.85, '#493a37', gold, 3)
+          circle(x, y, r * 0.56, ink, gold, 1.5)
+          sparkle(x, y, r * 0.35, gold)
+        } else if (i !== end(s.path)) {
+          if (used) circle(x, y, r * 0.31, accent, ink, 3)
+          else {
+            circle(x, y, r * 0.75, '#152e47', '#436380', 1.5)
+            sparkle(x, y, r * 0.42, cream)
+          }
+        }
+        if (i === end(s.path)) {
+          circle(x, y, r, '#113957', accent, 2)
+          ship(x, y, r * 0.75)
+        }
+      } else if (kind === 'lamps') {
+        const lit = s.lights[i]
+        const col = lit ? gold : '#627799'
+        if (lit) circle(x, y, r * 1.24, 'rgba(255,194,84,.09)')
+        box(
+          x - r * 1.12,
+          y - r * 1.12,
+          2.24 * r,
+          2.24 * r,
+          r * 0.46,
+          lit ? '#593c32' : '#182c46',
+          lit ? '#e3a356' : '#344a6b',
+        )
+        circle(x, y - r * 0.13, r * 0.51, lit ? gold : '#293d5b', col, 2)
+        line(
+          [
+            [x - 0.22 * r, y + 0.4 * r],
+            [x + 0.22 * r, y + 0.4 * r],
+          ],
+          col,
+          3,
+        )
+        line(
+          [
+            [x - 0.13 * r, y + 0.6 * r],
+            [x + 0.13 * r, y + 0.6 * r],
+          ],
+          col,
+          2,
+        )
+        if (lit) sparkle(x, y - r * 0.13, r * 0.24, cream)
+      } else {
+        const col = colors[i],
+          glow = i === flashing
+        circle(x, y, r * 1.26, glow ? col : '#142945', glow ? cream : '#36516d', glow ? 4 : 2)
+        if (glow) sparkle(x, y, r * 1.05, cream)
+        planet(x, y, r * 0.72, col)
+        type(i + 1, x, y - 3, 22, ink, 'center', 800)
+      }
+    }
+  }
+  atmosphere()
+  grid()
+  const s = round.state
+  const basic = {
+    route: ['点相邻星星，最后到达金色星门', '每站只走一次 · 点上一站可回退'],
+    lamps: ['点一盏灯，同时切换上下左右', '全部点亮，给月球城送电'],
+    echo: [
+      '先看闪烁顺序，再点星球回应',
+      '已收到 ' + (s.matched || 0) + ' / ' + level.solution.length + ' 个信号',
+    ],
+  }[kind]
+  type(message || basic[0], 195, 544, 18, cream)
+  type(basic[1], 195, 574, 14, dim)
+  const echo = kind === 'echo'
+  button('restart', echo ? '重播' : '重开', 25, 604, 94, 49)
+  button('rank', '排行榜', 130, 604, 100, 49)
+  button('hint', echo && !model.started ? '接收信号' : '提示一步', 241, 604, 124, 49, true)
+  if (model.ads) {
+    button('ad', busy ? '广告加载中…' : '看视频广告，自动走一步', 72, 665, 246, 42)
+  } else type('✦    M U S E   P L A Y    ✦', 195, 689, 11, '#7991aa')
+  if (panel) {
+    hits.length = 0
+    box(0, 0, W, H, 0, 'rgba(3,10,27,.80)')
+    if (panel === 'rank') {
+      box(30, 78, 330, 560, 30, '#132641', '#3f5976')
+      type('本机排行榜', 195, 123, 26)
+      if (!records.length) type('完成一关，留下第一笔记录', 195, 314, 16, dim)
+      records.forEach((row, i) => {
+        const y = 170 + i * 33
+        type(pad(i + 1), 63, y, 15, i < 3 ? gold : dim, 'left')
+        type('第 ' + pad(row.level) + ' 关', 121, y, 16, cream, 'left')
+        type(row.score + ' 分', 320, y, 17, accent, 'right')
+      })
+      if (model.onlineRank) {
+        button('submit', '提交最高分', 55, 505, 135, 46)
+        button('online', '抖音榜单', 200, 505, 135, 46)
+      }
+      type(message, 195, 570, 13, dim)
+      button('close', '返回游戏', 55, 585, 280, 42, true)
+    } else {
+      box(30, 156, 330, 389, 30, '#162b47', '#547195')
+      planet(195, 221, 37, accent)
+      sparkle(119, 229, 7, gold)
+      sparkle(251, 190, 5, cream)
+      type({ route: '星港抵达！', lamps: '满城灯火！', echo: '信号接收成功！' }[kind], 195, 294, 28)
+      type('第 ' + stage + ' 关  ·  ' + round.moves + ' 次操作', 195, 332, 15, dim)
+      type(score + ' 分', 195, 382, 36, gold)
+      button('next', stage === count ? '全部完成 · 再来一轮' : '下一关   ›', 60, 425, 270, 54, true)
+      button('retry', '再挑战一次', 96, 493, 198, 39)
+    }
+  }
+  return hits
+}
+module.exports = { W, H, draw }
+
+})();modules["./view"]=module.exports;}
+{const module={}; (function(){
+const { createRound, modes } = require('./rules')
+const { draw, W, H } = require('./view')
+const { createServices } = require('./services')
+
+function mount(host, config, levels, options = {}) {
+  const { canvas, tt, storage } = host
+  const ctx = canvas.getContext('2d')
+  const services = createServices({ ...options, storage, tt, gameId: config.id })
+  const key = 'muse.factory.v1.' + config.id + '.stage'
+  const kind = config.kind
+  const echo = kind === 'echo'
+  let scale,
+    left,
+    top,
+    hits = [],
+    paused = false,
+    dead = false,
+    playing = false
+  let timer,
+    hints,
+    stage = 1,
+    round,
+    revision = 0
+  const model = { config, onlineRank: !!options.rankZone }
+  try {
+    const data = Number(storage ? storage.getItem(key) : tt.getStorageSync(key))
+    if (Number.isInteger(data) && data >= 1 && data <= levels.length) stage = data
+  } catch (_) {}
+  function paint() {
+    if (paused || dead) return
+    model.records = services.leaderboard()
+    model.ads = services.canReward() || model.busy
+    hits = draw(ctx, model)
+    if (host.describe) host.describe(model, hits)
+  }
+  function resize() {
+    const { width, height, ratio, safeTop = 0, safeBottom = 0 } = host.screen()
+    canvas.width = Math.round(width * ratio)
+    canvas.height = Math.round(height * ratio)
+    scale = Math.min(width / W, (height - safeTop - safeBottom) / H)
+    left = (width - W * scale) / 2
+    top = safeTop + (height - safeTop - safeBottom - H * scale) / 2
+    ctx.fillStyle = '#0c1a32'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.scale(ratio, ratio)
+    ctx.translate(left, top)
+    ctx.scale(scale, scale)
+    if (round) paint()
+  }
+  function track(name, extras) {
+    services.track(name, { level: stage, moves: round.moves, ...extras })
+  }
+  function reset() {
+    revision++
+    clearTimeout(timer)
+    playing = false
+    const level = levels[stage - 1]
+    round = createRound(kind, level)
+    Object.assign(model, {
+      stage,
+      level,
+      round,
+      score: 0,
+      highlighted: null,
+      flashing: null,
+      panel: null,
+      started: !echo,
+      busy: false,
+      message: '',
+    })
+    hints = 0
+    track('level_start')
+    paint()
+  }
+  function receive() {
+    clearTimeout(timer)
+    playing = true
+    model.started = false
+    model.highlighted = null
+    const signal = model.level.solution
+    let pos = 0
+    function flash() {
+      if (pos === signal.length) {
+        playing = false
+        model.started = true
+        model.flashing = null
+        model.message = '轮到你了，按顺序点击'
+        paint()
+        return
+      }
+      model.message = '正在接收   ' + (pos + 1) + ' / ' + signal.length
+      model.flashing = signal[pos++]
+      paint()
+      timer = setTimeout(() => {
+        model.flashing = null
+        paint()
+        timer = setTimeout(flash, 155)
+      }, 495)
+    }
+    flash()
+  }
+  function play(cell) {
+    const misses = round.state.misses
+    if (!round.play(cell)) {
+      model.message = '点相邻的星星，走过的路可回退'
+      paint()
+      return
+    }
+    model.highlighted = null
+    model.message = ''
+    if (round.moves === 1) track('first_move')
+    if (echo) {
+      clearTimeout(timer)
+      model.flashing = cell
+      timer = setTimeout(() => {
+        model.flashing = null
+        paint()
+      }, 185)
+      if (round.state.misses !== misses) {
+        track('miss')
+        model.message = '信号中断，从头回应或点重播'
+      } else model.message = '已接通 ' + round.state.matched + ' 个信号'
+    } else if (kind === 'lamps') {
+      model.message = '还差 ' + round.state.lights.filter((v) => !v).length + ' 盏灯'
+    } else {
+      const left = model.level.solution.length - round.state.path.length - 1
+      model.message = left ? '还剩 ' + left + ' 颗星，继续飞行' : '进入金色星门'
+    }
+    if (round.won) {
+      const extra = Math.max(0, round.moves - modes[kind].solution(model.level).length)
+      const score = Math.max(1, 1000 + stage * 100 - extra * 25 - hints * 75)
+      model.score = score
+      services.record(score, stage)
+      track('level_complete', { score, hints })
+      model.panel = 'won'
+      const next = stage === levels.length ? 1 : stage + 1
+      try {
+        if (storage) storage.setItem(key, String(next))
+        else tt.setStorageSync(key, String(next))
+      } catch (_) {}
+    }
+    paint()
+  }
+  async function action(id) {
+    if (dead || paused || playing || model.busy) return
+    if (id === 'next') {
+      stage = (stage % levels.length) + 1
+      reset()
+      return
+    }
+    if (id === 'retry' || id === 'restart') {
+      track('retry')
+      reset()
+      if (echo && id === 'restart') receive()
+      return
+    }
+    if (id === 'rank' || id === 'close') {
+      model.panel = id === 'rank' ? 'rank' : null
+      model.message = ''
+      if (model.panel) track('rank_open')
+    } else if (id === 'submit' || id === 'online') {
+      if (id === 'submit' && !model.records.length) model.message = '先完成一关再提交成绩'
+      else {
+        const ticket = ++revision
+        model.busy = true
+        model.message = '连接中…'
+        paint()
+        const ok = await (id === 'submit'
+          ? services.submitRank(model.records[0].score)
+          : services.showRank())
+        if (dead || ticket !== revision) return
+        model.busy = false
+        model.message = ok ? (id === 'submit' ? '成绩已提交' : '') : '暂时无法连接抖音榜单'
+      }
+    } else if (!model.started) {
+      if (id === 'hint') {
+        receive()
+        return
+      }
+      model.message = '请先点「接收信号」'
+    } else if (id === 'hint') {
+      if (model.highlighted == null) hints++
+      model.highlighted = round.hint()
+      model.message = '点白圈标记的位置'
+      track('hint')
+    } else if (id === 'ad') {
+      const ticket = ++revision
+      model.busy = true
+      track('ad_request')
+      paint()
+      const result = await services.rewarded()
+      if (dead || ticket !== revision) return
+      model.busy = false
+      track('ad_result', { reason: result.reason, granted: result.granted })
+      if (result.granted) {
+        hints++
+        play(round.hint())
+        return
+      }
+      model.message = '未获得奖励，仍可免费提示'
+    } else if (Number.isInteger(id)) {
+      play(id)
+      return
+    }
+    paint()
+  }
+  function tap(x, y) {
+    x = (x - left) / scale
+    y = (y - top) / scale
+    const target = hits.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
+    if (target) return action(target.id)
+  }
+  function pause() {
+    if (paused || dead) return
+    paused = true
+    clearTimeout(timer)
+    model.flashing = null
+    if (playing) {
+      playing = false
+      model.message = '点「接收信号」重新收听'
+    }
+    track('pause')
+  }
+  function resume() {
+    if (!paused || dead) return
+    paused = false
+    resize()
+    track('resume')
+  }
+  resize()
+  reset()
+  const unbind = host.bind({ tap, resize, pause, resume })
+  return {
+    getState() {
+      return {
+        game: config.id,
+        stage,
+        moves: round.moves,
+        won: round.won,
+        paused,
+        playing,
+        panel: model.panel,
+        started: model.started,
+        message: model.message,
+        score: model.score,
+      }
+    },
+    events: services.events,
+    destroy() {
+      if (dead) return
+      dead = true
+      clearTimeout(timer)
+      services.destroy()
+      if (unbind) unbind()
+    },
+  }
+}
+module.exports = { mount }
+
+})();modules["./runtime"]=module.exports;}
+{const module={}; (function(){
+function webHost() {
+  const canvas = document.querySelector('canvas')
+  let storage
+  try {
+    storage = window.localStorage
+  } catch (_) {}
+  return {
+    canvas,
+    storage,
+    screen: () => ({
+      width: innerWidth,
+      height: innerHeight,
+      ratio: Math.min(devicePixelRatio || 1, 3),
+    }),
+    describe(model) {
+      const text =
+        model.panel === 'won'
+          ? '过关，' + model.score + ' 分'
+          : model.panel === 'rank'
+            ? '本机排行榜'
+            : model.message || model.config.help
+      canvas.setAttribute('aria-label', model.config.title + '，第 ' + model.stage + ' 关，' + text)
+    },
+    bind({ tap, resize, pause, resume }) {
+      const events = [
+        [
+          canvas,
+          'pointerdown',
+          (e) => {
+            if (e.isPrimary && e.button === 0) tap(e.clientX, e.clientY)
+          },
+        ],
+        [window, 'resize', resize],
+        [window, 'pagehide', pause],
+        [window, 'pageshow', resume],
+        [document, 'visibilitychange', () => (document.hidden ? pause() : resume())],
+      ]
+      for (const [el, event, fn] of events) el.addEventListener(event, fn)
+      return () => {
+        for (const [el, event, fn] of events) el.removeEventListener(event, fn)
+      }
+    },
+  }
+}
+module.exports = webHost
+
+})();modules["./web"]=module.exports;}
+const app=require("./runtime").mount(require("./web")(),{"id":"comet-radio","title":"彗星电台","kind":"echo","seed":6183,"count":12,"tag":"记忆回声","help":"看完星球闪烁的顺序，再依次点击回应。点错可以重播，试试一遍收齐整段信号。"},[{"n":2,"solution":[2,0,1]},{"n":2,"solution":[2,3,1,3]},{"n":2,"solution":[2,3,0,3]},{"n":2,"solution":[2,3,0,2,0]},{"n":2,"solution":[2,3,2,3,1]},{"n":2,"solution":[3,2,0,3,2,0]},{"n":2,"solution":[3,1,0,1,3,0]},{"n":2,"solution":[3,1,3,0,2,3,2]},{"n":2,"solution":[3,1,3,1,0,2,3]},{"n":2,"solution":[3,0,3,2,1,2,1,0]},{"n":2,"solution":[3,0,3,0,1,0,2,0]},{"n":2,"solution":[3,2,0,2,3,1,0,3,2]}]);
+window.__museGame={getState:app.getState,events:app.events};})();</script></body></html>
