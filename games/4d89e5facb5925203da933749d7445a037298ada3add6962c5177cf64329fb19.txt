@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='17' fill='%23252558' stroke='%23ffc83f' stroke-width='5'/%3E%3C/svg%3E">
+<title>老板，套一个！ · Muse Play</title>
+<meta name="theme-color" content="#252353">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--ink:#512f24;--cream:#fff9df;--mint:#227e6f;--red:#dc442c;--gold:#ffcc43}
+body{margin:0;background:#efac64;color:var(--ink);font:700 16px/1.45 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:none;overflow:hidden}
+main{position:absolute;inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);display:grid;place-items:center}
+#stage{position:absolute;width:420px;height:800px;transform-origin:center;touch-action:none}
+svg{display:block;overflow:visible}
+text{fill:var(--ink);font-weight:850;letter-spacing:.1px}
+#world{position:absolute;pointer-events:none}
+button{cursor:pointer;color:inherit;font:inherit;background:var(--cream);border:3px solid var(--ink);border-radius:19px;box-shadow:0 4px var(--ink), inset 0 -4px #ffde9d;display:grid;place-items:center;padding:0 12px;transition:transform .13s}
+button:active{transform:translateY(3px);box-shadow:0 1px var(--ink)}
+button:focus-visible,#pad:focus-visible{outline:4px solid #287fff;outline-offset:2px}
+button:hover{filter:brightness(1.06)}
+.round{position:absolute;top:18px;width:46px;height:46px;border-radius:50%;padding:0}
+#sound{left:13px}#help{right:13px}
+.primary{background:#ffcd3f;box-shadow:0 4px var(--ink),inset 0 -5px #f19a22,inset 0 3px #ffe989}
+[hidden]{display:none!important}
+dialog{padding:24px 23px 26px;width:min(355px,92vw);border-radius:26px;border:4px solid var(--ink);box-shadow:0 8px var(--ink);background:var(--cream);color:var(--ink);max-height:91dvh;overscroll-behavior:contain}
+dialog::backdrop{background:#321a16a1;backdrop-filter:blur(3px)}
+dialog h2{margin:0 auto 16px;text-align:center;font-size:26px}
+dialog p{margin:12px 0}dialog button{width:100%;height:50px;font-size:19px;margin-top:19px}
+dialog b{color:var(--red)}dialog small{font-size:14px;color:#805335}
+table{width:100%;font-size:15px;text-align:right;line-height:2;font-variant-numeric:tabular-nums;border-block:2px dashed #d1ab7e;padding:7px 0;border-spacing:0}
+td:first-child,th:first-child{text-align:left}
+th{font-size:14px;color:#916443}
+#total{text-align:center;font-size:22px;margin:9px 0}
+#best{text-align:center;font-size:15px;color:var(--mint)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#pad{position:absolute;inset:270px 0 0;cursor:grab;touch-action:none}
+#pad:active{cursor:grabbing}
+#pad:focus-visible{outline-offset:-5px}
+body{background:#24224e}
+#receipt p{text-align:center}
+#total{color:#be3928}
+#bill button{margin-top:12px}
+#receiptActions{display:flex;gap:8px}
+#receiptActions button{flex:1;font-size:17px;padding:0 5px}
+</style>
+</head>
+<body>
+<main>
+<div id="stage">
+<canvas id="world" aria-hidden="true"></canvas>
+<button class="round" id="sound" aria-label="关闭音效"></button>
+<button class="round" id="help" aria-label="玩法说明"><svg width="27" height="27" viewBox="0 0 28 28" fill="none" stroke="#512f24" stroke-width="4.5" stroke-linecap="round"><path d="M7.5 9a6.6 6.6 0 1 1 10 5.3q-3.5 1.8-3.5 3.3M14 24v.1"/></svg></button>
+<div id="pad" tabindex="0" role="application" aria-label="从底部向上拖动，瞄准底座，松手投圈。键盘方向键瞄准，回车投圈。"></div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+</div></main>
+<dialog id="rules">
+<h2>十个圈，套走多少？</h2>
+<p>从下方的金圈向上拖，移动虚线圈瞄准奖品<b>脚下的底座</b>。松手投出，圈要完整围住底座才算中。</p>
+<p>鸭子一直在走，记得瞄前面一点。备用圈能加 2 圈。投完 3 圈后帽子会掉到左上角，<b>套中帽子会直接拉满血压</b>。</p>
+<p>花 10 枚游戏币开局。<b>老板血压到 100% 就会卷铺盖跑路</b>，剩余的圈作废，已套中的奖品照算。游戏币只用来计分。</p>
+<small>键盘用方向键瞄准，按住 Shift 微调，回车投出，Esc 取消。</small>
+<button class="primary" onclick="this.closest('dialog').close()">开套！</button>
+</dialog>
+<dialog id="bill">
+<h2>动物夜市 · 今日账单</h2>
+<div id="receipt"></div>
+<div id="receiptActions"><button id="replay" hidden>回放跑路</button>
+<button id="save">保存战绩</button></div>
+<button id="restart" class="primary">再套一摊</button>
+</dialog>
+<script>
+'use strict';
+// Game and input coordinates are always in a 420 × 800 portrait space.
+const ink='#512f24',milk='#fff9df',red='#d83d28',teal='#167260',tau=Math.PI*2;
+const clamp=(n,l,h)=>Math.max(l,Math.min(n,h));
+const times=(n,draw)=>{for(let i=0;i<n;i++)draw(i)};
+function rand(seed){return ()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296)}
+let ctx;
+function group(x,y,fn,scale=1,angle=0,sy=scale){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(scale,sy);fn();ctx.restore();
+}
+function paint(p,fill,line,w=3){
+  if(fill){ctx.fillStyle=fill;ctx.fill(p)}
+  if(line){ctx.lineWidth=w;ctx.strokeStyle=line;ctx.stroke(p)}
+  return p;
+}
+function box(x,y,w,h,r,f,l,t){
+  const p=new Path2D();
+  r=Math.min(w/2,h/2,r);
+  p.moveTo(x+r,y);p.arcTo(x+w,y,x+w,y+h,r);p.arcTo(x+w,y+h,x,y+h,r);
+  p.arcTo(x,y+h,x,y,r);p.arcTo(x,y,x+w,y,r);p.closePath();
+  return paint(p,f,l,t);
+}
+function dot(x,y,a,b,f,l,w){
+  const p=new Path2D();p.ellipse(x,y,a,b,0,0,tau);return paint(p,f,l,w);
+}
+function path(d,f,s,w){return paint(new Path2D(d),f,s,w)}
+function txt(x,y,label,size,color=ink,width=500,outline,stroke=4){
+  ctx.font=`900 ${size}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  if(outline){ctx.lineWidth=stroke;ctx.strokeStyle=outline;ctx.strokeText(label,x,y,width)}
+  ctx.fillStyle=color;ctx.fillText(label,x,y,width);
+}
+function gradient(y,h,...colors){
+  const g=ctx.createLinearGradient(0,y,0,y+h);colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));return g;
+}
+function coin(x,y){
+  dot(x,y,13,13,'#ffb821',ink,2.7);dot(x,y-1,9,9,'#ffe65b','#f4991b',2);
+  group(x,y,()=>path('M0 -6L5 0L0 6L-5 0Z','#ec8d06'));
+}
+function sign(title){
+  group(210,43,()=>[...title].forEach((ch,i)=>{
+    group([-111,-65,-34,3,51,99][i],i<3?0:3,()=>{
+      const size=i<3?42:46,c=i<3?milk:'#ffdf4e';
+      txt(0,4,ch,size,ink,55,ink,10);txt(0,0,ch,size,c,55,ink,10);txt(0,0,ch,size,c,55,c,1.2);
+    },1,[-.08,.04,0,-.06,.05,.1][i]);
+  }),1,-.045);
+}
+function bubble(first,second,color=red){
+  const d='M197 95H373Q399 95 399 121V175Q399 200 373 200H197Q173 200 173 176L154 165L173 152V121Q173 95 197 95Z';
+  group(0,5,()=>path(d,'#4a201c55'));path(d,'#fffceb',ink,4);
+  txt(286,127,first,22,ink,200);
+  box(188,148,196,38,18,color===teal?'#d6f5d5':'#ffedbf');txt(286,167,second,19,color,182);
+}
+function animal(i,mood,t,cap=false){
+  const fur=['#fff4d9','#edaa62','#fff7e9','#ffe8b2','#fff7ed','#ffcc76'][i];
+  const cat=i===0||i===5;
+  const mirror=fn=>{fn();group(0,0,fn,-1,0,1)};
+  group(94,177+Math.sin(t*2)*1.8,()=>{
+    mirror(()=>{
+      if(cat){
+        path('M-63 -9L-61 -52Q-60 -62 -50 -57L-14 -34Z','#ffae4f',ink,4);
+        path('M-54 -22L-53 -46L-34 -32Z','#ff8372');
+      }else if(i===2){
+        path('M-47 -21Q-67 -82 -39 -77Q-20 -73 -17 -26Z',fur,ink,4);dot(-38,-51,7,18,'#ffb9b0');
+      }else if(i===3)path('M-37 -36Q-93 -42 -73 10Q-59 22 -40 -7Z','#96542c',ink,4);
+      else{dot(-44,-32,22,22,i===4?ink:fur,ink,4);dot(-44,-31,12,12,'#ef8867')}
+    });
+    path('M-62 -20Q-51 -47 0 -47Q51 -47 62 -20C85 31 50 47 0 47S-85 31 -62 -20Z',fur,ink,4);
+    if(cat)path('M-26 -42Q-26 -24 -19 -24Q-15 -24 -14 -46L-6 -46Q-6 -19 0 -19Q6 -19 6 -46L15 -44Q17 -23 21 -24Q27 -25 26 -42Q-2 -50 -26 -42','#ffb458');
+    if(i===1||i===3)dot(0,10,21,17,'#fff0c4');
+    mirror(()=>{
+      if(i===4)dot(-28,0,16,19,'#845747');
+      dot(-43,13,11,6,mood<=-2?'#ff6444':'#ff9981');path('M-46 11l-2 4M-40 11l-2 4',null,'#f66755',1.5);
+      if(cat)path('M-55 10l-18 -4M-55 17l-16 5',null,ink,3);
+      if(mood>0)path('M-36 2Q-27 -12 -19 2',null,ink,4.5);
+      else if(mood<0){
+        dot(-27,-1,4,4,ink);path(mood<-1?'M-37 -17l17 11':'M-37 -12l14 5',null,ink,3.5);
+      }else if(t%4>3.87)path('M-34 0h13',null,ink,4);
+      else{dot(-27,-1,6.5,8.6,'#40251c');dot(-29,-5,2.3,2.7,'white')}
+    });
+    if(mood<0){
+      dot(0,16,mood<-1?11:6,mood<-1?10:7,ink);
+      path('M43 -22Q29 -5 43 -4Q57 -5 43 -22Z','#8be1ff',ink,2.4);
+    }else{
+      path('M-8 11Q-1 37 8 11Z','#fa7461',ink,3);
+      mirror(()=>path('M0 5Q-1 16 -12 10',null,ink,3.5));
+    }
+    path('M-4 3Q0 1 4 3L0 7Z',ink,ink,2);
+    if(cap)group(0,-43,()=>{
+      path('M-40 2Q-34 -32 0 -31Q34 -32 39 0Z','#fc5038',ink,4);
+      box(-42,-6,88,14,8,'#ffb834',ink,3);dot(0,-18,9,9,milk,ink,2);txt(0,-18,'福',12);
+    },1,-.12);
+  });
+}
+function paws(i=0){
+  for(const x of [57,131]){
+    dot(x,226,18,14,['#fff4d9','#edaa62','#fff7e9','#ffe8b2','#fff7ed','#ffcc76'][i],ink,3.8);
+    group(x,226,()=>path('M-6 5v6M3 5v6',null,'#b87548',2.2));
+  }
+}
+function confetti(age){
+  if(age<0||age>1)return;
+  const rng=rand(70);ctx.save();ctx.globalAlpha=1-age*age;
+  times(46,i=>group(210+(rng()-.5)*450*age,454-(260+rng()*340)*age+720*age*age,()=>{
+    box(-3,-6,6,12,2,['#ff6438','#ffd43b','#35b996','#fff2d2'][i%4]);
+  },1,age*11+i));ctx.restore();
+}
+
+const $=id=>document.getElementById(id);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function fit(){
+  const box=document.querySelector('main').getBoundingClientRect();
+  const s=Math.min(box.width/420,box.height/800);
+  $('stage').style.transform=`scale(${s})`;
+  resizeScene(box.width/s,box.height/s,s);
+}
+addEventListener('resize',fit);
+let muted=false, audioCtx;
+function read(key){try{return +localStorage.getItem(storeKey+key)||0}catch{return 0}}
+function save(key,value){try{localStorage.setItem(storeKey+key,value)}catch{}}
+function soundIcon(){
+  const P=(d,f,c,w)=>`<path d="${d}" fill="${f}" stroke="${c}" stroke-width="${w}"/>`;
+  $('sound').setAttribute('aria-label',muted?'打开音效':'关闭音效');
+  $('sound').innerHTML=`<svg width="27" height="27" viewBox="0 0 28 28" stroke-linecap="round">${P('M2 10h5l7 -6v20l-7 -6h-5Z',ink,ink,2)+P(muted?'M19 10l7 8M19 18l7 -8':'M19 10q4 4 0 8M23 6q7 8 0 16','none',ink,3)}</svg>`;
+}
+function enableAudio(){
+  if(muted)return;
+  try{
+    audioCtx??=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+  }catch{}
+}
+// Short synthesized knife and scale sounds, no soundtrack.
+function effect(kind){
+  const ctx=audioCtx;
+  if(muted||!ctx)return;
+  const now=ctx.currentTime;
+  const gain=ctx.createGain(),osc=ctx.createOscillator();
+  osc.type=kind==='cut'?'triangle':'sine';
+  osc.frequency.value={throw:315,cut:490,ok:1190,click:550,miss:240}[kind];
+  osc.frequency.exponentialRampToValueAtTime({throw:625,cut:45,ok:1188,click:720,miss:140}[kind],now+.09);
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(kind==='cut'?.37:.09,now+.006);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+(kind==='ok'?.42:.17));
+  osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(now+.46);
+  if(kind==='cut'){
+    const buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.13),ctx.sampleRate),data=buf.getChannelData(0);
+    for(let i=0;i<data.length;i++)data[i]=(Math.random()-.5)*(1-i/data.length);
+    const src=ctx.createBufferSource();src.buffer=buf;src.connect(gain);src.start();
+  }
+}
+$('sound').onclick=()=>{muted=!muted;save('mute',+muted);soundIcon();enableAudio();effect('click')};
+
+let backdrop,layout;
+function resizeScene(w,h,zoom){
+  const view=$('world'),dpr=Math.min(3,Math.max(1.7,zoom*devicePixelRatio),Math.sqrt(5100000/(w*h)));
+  const x=(w-420)/2,y=(h-800)/2;
+  Object.assign(view.style,{width:w+'px',height:h+'px',left:-x+'px',top:-y+'px'});
+  view.width=Math.round(w*dpr);view.height=Math.round(h*dpr);
+  backdrop=document.createElement('canvas');backdrop.width=view.width;backdrop.height=view.height;
+  const setup=c=>{
+    ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,x*dpr,y*dpr);
+    ctx.lineJoin=ctx.lineCap='round';
+  };
+  layout={x,y,w,h};setup(backdrop);background(layout);setup(view);
+}
+function clearScene(){
+  ctx.save();ctx.resetTransform();ctx.drawImage(backdrop,0,0);ctx.restore();
+}
+function coords(e){
+  const b=$('stage').getBoundingClientRect();
+  return [(e.clientX-b.left)*420/b.width,(e.clientY-b.top)*800/b.height];
+}
+function runScene(draw){
+  let last=0,time=0;
+  function frame(now){
+    if(now-last>=1000/45){
+      const dt=Math.min(.075,(now-last)/1000);last=now;time+=dt;
+      clearScene();draw(time,dt);
+    }
+    requestAnimationFrame(frame);
+  }
+  muted=!!read('mute');fit();soundIcon();requestAnimationFrame(frame);
+}
+// Export the same receipt layout without access to photos or a network.
+function saveTicket(title,headline,rows,footer,filename){
+  const previous=ctx,c=document.createElement('canvas');
+  c.width=840;c.height=2*(350+rows.length*50);
+  try{
+    ctx=c.getContext('2d');ctx.scale(2,2);ctx.lineJoin='round';
+    const h=c.height/2;
+    box(0,0,420,h,0,'#204456');box(19,19,382,h-38,23,milk,ink,4);
+    sign(title);group(0,48,()=>{animal(0,1,0);bubble('动物小镇的收摊小票',headline);paws() },.85);
+    rows.forEach(([a,b],i)=>{
+      const y=279+i*50;box(43,y-25,334,1,0,'#ecc495');
+      txt(123,y,a,17,ink,153);txt(280,y,b,18,teal,173);
+    });
+    txt(210,h-47,footer,19,red,333);
+    const a=document.createElement('a');a.download=filename+'.png';a.href=c.toDataURL('image/png');a.click();
+  }finally{ctx=previous}
+}
+
+const prizes={
+  candy:{name:'棒棒糖',value:2,base:6,line:'糖拿走，棒子留下！'},
+  soda:{name:'橘子汽水',value:5,base:9,line:'这瓶刚冰好呢！'},
+  melon:{name:'西瓜',value:15,base:14,line:'自己去切两斤吧！'},
+  duck:{name:'小鸭子',value:30,base:12,line:'快跑啊，鸭老板！'},
+  console:{name:'游戏机',value:88,base:19,line:'我的压摊之宝啊！'},
+  bonus:{name:'备用圈',value:0,base:13,line:'咋越玩圈越多？'},
+  hat:{name:'老板帽',value:0,base:17,line:'连帽子也套？收摊！'}
+};
+const origin={x:210,y:683};
+function newGame(){
+  const items=[
+    ['console',210,360],['melon',316,360],
+    ['bonus',82,466],['duck',210,466],['soda',338,466],
+    ['candy',70,578],['melon',210,578],['candy',350,578]
+  ].map(([kind,x,y])=>({kind,x,y}));
+  return {items,left:10,throws:0,won:[],value:0,heat:0,finished:false};
+}
+const scaleAt=y=>.76+.24*(y-360)/218;
+const position=(item,t)=>({x:item.x+(item.kind==='duck'?45*Math.sin(t*2.35):0),y:item.y});
+function aimFrom(dx,dy){
+  const limit=(v,min,max)=>Math.max(min,Math.min(max,v));
+  return {x:limit(origin.x+dx*1.5,27,393),y:limit(origin.y+dy*1.85,318,636)};
+}
+const duration=target=>.45+(origin.y-target.y)/1200;
+function flight(target,t){
+  const height=(70+(origin.y-target.y)*.12)*4*t*(1-t);
+  return {x:origin.x+(target.x-origin.x)*t,y:origin.y+(target.y-origin.y)*t,height};
+}
+// Test the ring against the round peg at each prize's foot, in table coordinates.
+function detect(state,target,t){
+  let nearest;
+  for(const item of state.items){
+    if(item.gone)continue;
+    const p=position(item,t);
+    const dx=target.x-p.x,dy=(target.y-p.y)/.65;
+    const distance=Math.hypot(dx,dy)/scaleAt(p.y);
+    const margin=distance+prizes[item.kind].base-34;
+    if(!nearest||margin<nearest.margin)nearest={item,margin,dx,dy,p};
+  }
+  if(!nearest)return null;
+  const {dx,dy,margin}=nearest;
+  const hint=Math.abs(dx)>Math.abs(dy)?dx>0?'往左一点':'往右一点':dy>0?'再远一点':'再近一点';
+  return {...nearest,hint,hit:margin<=0,graze:margin>0&&margin<=11};
+}
+function land(state,target,t){
+  if(state.finished)return null;
+  const event=detect(state,target,t);
+  state.left--;state.throws++;
+  if(event.hit){
+    const {item}=event,prize=prizes[item.kind];
+    item.gone=true;state.won.push(item.kind);
+    state.value+=prize.value;
+    if(item.kind==='bonus')state.left+=2;
+    state.heat=item.kind==='hat'?100:Math.min(100,state.heat+Math.min(60,prize.value+5));
+  }
+  // The hat rolls onto the mystery stand after the third throw.
+  if(state.throws===3)state.items.push({kind:'hat',x:104,y:360});
+  state.finished=state.heat===100||state.left===0||state.items.every(item=>item.gone);
+  return event;
+}
+function reckoning(state){
+  const loss=state.value-10;
+  const title=state.won.includes('hat')?'帽子都没守住':state.heat===100?'老板跑路了':loss>=100?'夜市终结者':loss>=40?'套圈高手':loss>0?'回本小能手':'老板的贵客';
+  return {title,loss,headline:loss>0?`老板净亏 ${loss} 币`:loss<0?`老板净赚 ${-loss} 币`:'老板刚好保本'};
+}
+
+const night='#281d40',cream='#fff7ce',gold='#ffcd45';
+function lamp(x,y,scale){
+  group(x,y,()=>{
+    path('M0 -100V-35',null,night,4);
+    box(-11,-37,22,73,4,gold,night,3);
+    path('M0 34v14',null,'#e74e49',7);
+    dot(0,0,28,31,'#fa534d',night,4);dot(0,0,18,30,'#ff944e','#e5443a',2);
+    dot(0,0,9,29,'#ffe393');box(-25,-6,50,12,3,'#ffc450');
+  },scale);
+}
+function background({x,y,w,h}){
+  const rng=rand(77);
+  box(-x,-y,w,h,0,gradient(-y,500+y,'#19143c','#563e87','#ff8f7f'));
+  times(160,()=>dot(-x+rng()*w,-y+rng()*(y+275),1.5,1.5,'#ffddaca1'));
+  for(let a=-x-40;a<420+x;a+=60){
+    const top=85+rng()*110;
+    box(a,top,63,260,2,'#49417e');
+    times(6,k=>box(a+9+24*(k%2),top+15+23*Math.floor(k/2),12,12,2,rng()>.46?'#ffda829e':'#7666ac'));
+  }
+  for(let i=-Math.ceil(x/150)-1;i<=Math.ceil(x/150)+1;i++)group(210+i*161,0,()=>{
+    const h=162+Math.sin(i*6)*22;
+    box(-73,h,146,240,0,'#97374a',night,4);box(-61,h+20,122,90,5,'#ffce78',night,5);
+    group(0,h,()=>{
+      path('M-85 9L-62 -28H62L85 9Z','#ef5c57',night,4);
+      times(7,k=>{const a=-72+24*k;dot(a,10,12,11,k%2?milk:'#f35a56',night,2)});
+      times(5,k=>dot(-40+20*k,46+8*Math.sin(k),13,14,'#d36152','#7f3243',2));
+    });
+  });
+  // Night market lights behind the sign.
+  for(let i=-Math.ceil(x/350)-1;i<=Math.ceil(x/350)+1;i++){
+    group(210+i*350,0,()=>{
+      path('M-175 34Q0 129 175 34',null,night,4);
+      times(10,k=>{
+        const u=(k+.5)/10,Y=34+190*u*(1-u);
+        const X=-175+350*u;
+        dot(X,Y+6,13,13,'#ffd25e3d');dot(X,Y+6,7,8,k%2?'#fff2b9':'#ffae44',night,2);
+      });
+    });
+  }
+  for(const side of [-1,1]){
+    lamp(210+side*200,104,.88);lamp(210+side*320,89,1.24);
+    lamp(210+side*468,106,1);
+  }
+  box(64,8,292,68,25,'#df5351',night,5);box(70,13,280,56,21,null,'#ffba50',3);
+  sign('老板，套一个');
+  box(-x-2,221,w+4,h,0,gradient(222,510,'#542a49','#2a183a'));
+  for(let i=-Math.ceil(w/100);i<=Math.ceil(w/100);i++){
+    group(210+i*110,380,()=>{
+      box(-45,-112,92,260,6,'#652e47',night,4);
+      box(-30,-85,62,210,4,null,'#b25254',3);
+      lamp(0,-29,.98);
+    });
+  }
+  box(-x-5,217,w+10,65,4,'#813842',night,5);box(-x-5,221,w+10,8,0,'#ee7756');
+  // Perspective felt with a lacquered rim and lights.
+  path('M48 278H372L482 651H-62Z','#ed744e',night,6);
+  const table=path('M62 286H358L452 625H-32Z',gradient(286,340,'#125769','#167b83','#23a198'),night,4);
+  ctx.save();ctx.clip(table);
+  times(13,i=>path(`M${210+(i-6)*34} 280L${210+(i-6)*58} 639`,null,'#a4edd023',2));
+  times(9,i=>box(-46,280+29*i+2*i*i,520,2,0,'#9fe2da30'));
+  times(68,()=>dot(rng()*455-15,280+rng()*350,2,2,'#b0f9cc45'));
+  ctx.restore();
+  for(const s of [-1,1])times(11,i=>dot(210+s*(155+i*9.8),293+i*32,5,5,cream,'#a64232',2));
+  box(-x-5,628,w+10,300+y,0,gradient(628,170,'#72384a','#271d40'));
+  box(-x-5,625,w+10,16,4,'#f58b57',night,4);
+  for(let i=-Math.ceil(w/70);i<=Math.ceil(w/70);i++)dot(210+35*i,633,4,4,'#fff7a0');
+  for(const s of [-1,1])group(210+s*349,615,()=>{
+    box(-76,-12,152,59,14,'#ac474e',night,4);
+    times(6,k=>dot(0,16-12*k,70,25,null,k%2?'#f66176':'#ffce55',8));
+    dot(0,-59,70,25,null,'#fff8ac',4);
+  },1,s*.16);
+}
+function icon(kind,t){
+  switch(kind){
+    case 'candy':
+      box(-4,-49,8,48,4,milk,night,2.5);
+      dot(0,-49,24,24,'#ff6794',night,3.5);
+      path('M-18 -45C-22 -70 16 -77 18 -48S-16 -33 -9 -49Q-3 -61 5 -51Q7 -46 1 -46',null,cream,5);
+      path('M0 -21L-12 -26V-13L0 -18L12 -13V-26Z','#44e0c0',night,2.5);break;
+    case 'soda':
+      path('M0 -32L4 -65L19 -74',null,night,8);path('M0 -32L4 -65L19 -74',null,milk,4);
+      path('M-21 -47H21L15 -3Q0 4 -15 -3Z','#ff9229',night,3.5);
+      box(-24,-57,48,13,5,milk,night,3.5);dot(0,-25,13,13,'#ffdf4c',milk,3);path('M-6 -21l9 -10',null,milk,4);break;
+    case 'melon':
+      dot(0,-29,33,31,'#a4df4b',night,4);
+      path('M-7 -57Q-25 -34 -10 -3M8 -57Q27 -34 11 -3M-24 -47Q-35 -29 -24 -15M23 -47Q34 -29 23 -15',null,'#259064',7);
+      path('M0 -60Q-4 -73 8 -67',null,ink,4);dot(-13,-46,7,4,'#ffffbbbd');break;
+    case 'duck':
+      group(0,0,()=>{
+        path('M-37 -26Q-14 -20 -7 -34Q31 -39 32 -15C27 10 -38 9 -37 -26Z','#ffcb31',night,4);
+        dot(10,-43,23,22,'#ffe34a',night,3.5);dot(19,-46,4,5,night);dot(20,-48,1.6,1.6,'white');
+        dot(32,-36,11,6,'#ff8744',night,3);dot(8,-35,6,3,'#ff9462');
+        path('M-23 -18Q-5 -34 5 -17Q-9 -1 -23 -18','#ffb12e','#ca691d',2.5);
+      },Math.cos(t*2.35)>0?1:-1,0,1);break;
+    case 'console':
+      box(-47,-58,94,55,11,'#342947',night,4);
+      box(-46,-58,17,55,8,'#39d5f4',night,3);box(29,-58,17,55,8,'#ff585c',night,3);
+      box(-24,-51,48,40,4,'#5889ed',night,3);path('M-18 -17L-4 -35L6 -25L21 -42V-16Z','#5ae8aa');
+      dot(9,-40,6,6,gold);dot(-38,-43,5,5,night);dot(37,-22,5,5,night);
+      path('M-42 -24h8M-38 -28v8M35 -43h1M40 -39h1',null,night,3);break;
+    case 'bonus':
+      times(3,j=>{
+        dot(0,-11-10*j,32,14,null,night,11);dot(0,-11-10*j,32,14,null,j%2?'#ff6c8e':gold,6);
+      });txt(0,-53,'+2',23,cream,64,night,5);break;
+    case 'mystery':
+      box(-27,-48,54,47,5,'#a179f4',night,3);box(-31,-56,62,16,5,'#bb93ff',night,3);
+      path('M0 -56C-43 -73 -10 -88 0 -56C12 -88 41 -73 0 -56Z',gold,night,3);
+      txt(0,-23,'?',28,cream);break;
+    case 'hat':
+      path('M-39 -11Q-36 -54 0 -53T38 -11Z','#fc5038',night,4);box(-42,-14,88,15,8,'#ffb834',night,3);
+      dot(0,-32,14,14,milk,night,2);txt(0,-32,'福',19);break;
+  }
+}
+function drawPrize(item,p,t,angle=0,scale=1){
+  const prize=prizes[item.kind],r=prize?.base||12;
+  group(p.x,p.y,()=>{
+    dot(1,5,42,13,'#0738467a');
+    group(0,-4,()=>icon(item.kind,t),scale,angle);
+    dot(0,0,r,r*.65,gold,night,2.6);dot(0,-1,r*.65,r*.32,'#fff09f');
+    const label=item.kind==='mystery'?'3 圈后':item.kind==='hat'?'收摊！':item.kind==='bonus'?'加 2 圈':prize.value+' 币';
+    box(-32,14,64,24,11,item.kind==='console'?gold:cream,night,2.5);
+    txt(0,26,label,16,night,55);
+  },scaleAt(p.y));
+}
+function hoop(x,y,r,angle=0,color=gold){
+  group(x,y,()=>{
+    dot(0,1,r,r*.65,null,night,11);
+    dot(0,1,r,r*.65,null,'#ec7635',7);dot(0,-1,r,r*.65,null,color,5);
+    path(`M${-r*.82} ${-r*.39}Q${-r*.64} ${-r*.58} ${-r*.38} ${-r*.64}`,null,'#ffffdc',3);
+  },1,angle);
+}
+
+// A single clock drives the ending and its replay. Never mutate prizes or scores here.
+const exitAt=4.15;
+const ramp=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+function getawayPose(t){
+  const jump=ramp(t,.52,1.04),run=ramp(t,2.05,3.13);
+  const crouch=Math.sin(Math.PI*ramp(t,1.84,2.12));
+  const step=Math.max(0,t-2.03)*21;
+  const stride=Math.sin(step)*ramp(t,2.03,2.21);
+  const x=94+jump*96-16*crouch+run*run*385+layout.x*ramp(t,2.72,3.13)**2;
+  const y=177+197*jump-Math.sin(jump*Math.PI)*102+9*crouch-13*stride*stride;
+  return {x,y,run,jump,stride,scale:1+.23*jump};
+}
+function runningCat(p,t,packed){
+  const {x,y,run,jump,stride,scale}=p;
+  const tuck=Math.sin(jump*Math.PI),lean=.18*Math.min(1,run*4);
+  // Body, scarf, springing feet and a swinging tail, in head-local coordinates.
+  group(x,y,()=>{
+    group(-28,75,()=>{
+      const tail='M0 0Q-38 11 -47 -15T-75 -20';
+      path(tail,null,ink,23);path(tail,null,'#ffb85a',15);
+      path('M-63 -27Q-69 -27 -75 -20',null,milk,15);
+    },1,.22*Math.sin(13*t));
+    for(const side of [-1,1]){
+      const round=side*stride;
+      const footY=123-21*tuck-21*Math.max(0,-round);
+      const ankle=side*19+round*34-9*run;
+      const leg=`M${15*side} 81Q${side*20+round*15} 107 ${ankle} ${footY}`;
+      path(leg,null,ink,24);path(leg,null,'#ffbe75',16);
+      group(ankle,footY,()=>{
+        dot(3,0,18,10,milk,ink,3.5);
+        path('M8 1v6M14 0v5',null,'#ce8850',2);
+      },1,round*.59);
+    }
+    dot(0,66,44,48,'#f65738',ink,4);
+    path('M-25 34L-41 89Q0 113 41 89L25 34Z','#268d85',ink,3);
+    group(lean*80,0,()=>{
+      group(-94,-177,()=>animal(0,-2,t));
+      path('M-58 -31Q-84 -61 -85 -44Q-81 -37 -58 -31M-62 -18Q-96 -31 -88 -15Q-85 -11 -62 -18Z','#8eeafa',night,2.5);
+    },1,lean+.055*Math.sin(t*22));
+    const bx=24+lean*95;
+    const by=69-3*stride;
+    group(bx,by,()=>{
+      box(-53,-8,109,46,7,'#91422b',ink,4);
+      packed.forEach(({kind,x,y,angle},i)=>{
+        group(x,y+2*Math.sin(t*16+i),()=>icon(kind,t),.52,angle+.08*stride);
+      });
+      path('M-58 0H58L49 41H-50Z','#eba044',ink,4);
+      box(-61,-5,122,12,4,'#ffd575',ink,3);
+      path('M-53 24H54',null,'#b46732',3);
+      box(-26,9,52,28,4,cream,ink,2);
+      txt(0,23,'家当',16,red);
+      for(const side of [-1,1]){
+        dot(side*52,19,13,16,milk,ink,3);
+        group(side*52,19,()=>path('M-6 2h10M-6 8h9',null,'#cc8559',2));
+      }
+    },1,.055*stride);
+  },scale);
+}
+function closingBoard(t,hat){
+  if(t<2.82)return;
+  const age=t-2.82,u=ramp(t,2.82,3.27);
+  const fall=1-(1-u)**3,tilt=.28*Math.cos(age*10)*Math.exp(-age*2.8);
+  group(210,278,()=>{
+    const distance=114*fall;
+    ctx.save();ctx.beginPath();ctx.rect(-280,0,560,600);ctx.clip();
+    for(const n of [-1,1]){
+      const rope=`M${n*84} 0v${distance}`;
+      path(rope,null,night,8);path(rope,null,'#ffd879',4);
+    }
+    ctx.restore();
+    group(0,distance,()=>{
+      ctx.globalAlpha=fall;
+      box(-137,-21,274,124,19,'#38193588');
+      box(-137,-29,274,124,19,'#ec8246',night,6);
+      box(-129,-21,258,108,13,'#fff1bf',ink,3);
+      for(const n of [-1,1])dot(n*84,-12,6,6,'#c57941',ink,2.5);
+      txt(0,22,'今日收摊',40,red,226,red,1.2);
+      txt(0,64,hat?'先去买顶新帽子！':'明天改卖西瓜！',21,ink);
+    });
+  },1,tilt);
+}
+function drawGetaway(t,remaining,hitTime,hat){
+  const p=getawayPose(t);
+  const packed=[],flying=[];
+  dot(p.x,338+p.jump*200,91*p.scale,19,'#09133551');
+  for(const [i,item] of remaining.entries()){
+    const start=1.02+i*.076;
+    const u=ramp(t,start,start+.36);
+    const from=position(item,hitTime+Math.min(t,start));
+    const slot={kind:item.kind,x:((i%4)-1.5)*26,y:10-7*Math.floor(i/4),angle:(i%4-1.5)*.23};
+    if(!u)drawPrize(item,from,t);
+    else if(u===1)packed.push(slot);
+    else flying.push(()=>{
+      const x=from.x+(p.x+(24+slot.x)*p.scale-from.x)*u;
+      const y=from.y+(p.y+(69+slot.y)*p.scale-from.y)*u-100*4*u*(1-u);
+      group(x,y,()=>icon(item.kind,t),scaleAt(item.y)*(1-u)+u*.52*p.scale,u*(tau+slot.angle));
+    });
+  }
+  if(t>2.1){
+    // Each cloud stays near the footfall that spawned it.
+    times(7,i=>{
+      const born=2.15+i*.125,a=(t-born)/.47;
+      if(a<0||a>1)return;
+      const foot=getawayPose(born);
+      group(foot.x-35-a*48,532-a*29,()=>{
+        ctx.globalAlpha=.75*(1-a);
+        dot(0,0,25,14,milk);dot(14,-9,15,15,milk);dot(-18,-6,15,12,milk);
+      },.4+a);
+    });
+    if(t<3.13)group(p.x,p.y,()=>{
+      ctx.globalAlpha=ramp(t,2.1,2.37);
+      path('M-160 8h48M-225 31h90M-163 57h42M-211 87h97M-144 114h51',null,cream,4);
+    });
+  }
+  if(t<3.13)runningCat(p,t,packed);
+  flying.forEach(draw=>draw());
+  closingBoard(t,hat);
+}
+
+const storeKey='rg1.',pad=$('pad');
+let state,drag,aim,shot,impact,time=0,lines,paused=false,showBill=false;
+function speak(a,b){
+  lines=[a,b];
+  $('live').textContent=`${a}，${b}。还有 ${state.left} 圈，奖品合计 ${state.value} 币`;
+}
+function cancel(){drag=aim=null}
+function start(){
+  state=newGame();shot=impact=null;showBill=false;cancel();
+  speak('十个圈，随便套！','血压满格我就跑！');
+}
+function launch(){
+  if(!aim||shot||state.finished)return;
+  enableAudio();effect('throw');
+  shot={target:aim,start:time,span:duration(aim)};
+  impact=null;cancel();
+}
+function canAim(){return !shot&&!state.finished&&!paused&&(!impact||time-impact.start>.41)}
+pad.onpointerdown=e=>{
+  if(!canAim()||drag||!e.isPrimary||e.button!==0)return;
+  pad.setPointerCapture(e.pointerId);enableAudio();
+  drag={id:e.pointerId,start:coords(e)};aim=null;
+};
+function move(e){
+  const [x,y]=coords(e),[a,b]=drag.start;
+  aim=y<b-14?aimFrom(x-a,y-b):null;
+}
+pad.onpointermove=e=>{if(e.pointerId===drag?.id)move(e)};
+pad.onpointerup=e=>{
+  if(e.pointerId!==drag?.id)return;
+  move(e);
+  if(aim)launch();
+  else{cancel();speak('先按住，再往上拖','瞄准脚下的金底座')}
+};
+pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId===drag?.id)cancel()};
+addEventListener('blur',cancel);
+pad.onkeydown=e=>{
+  if(!canAim()||drag)return;
+  const k=e.key;
+  if(k==='Escape'){cancel();return}
+  if(!k.startsWith('Arrow')&&!['Enter',' '].includes(k))return;
+  e.preventDefault();aim??={x:210,y:578};
+  if(k==='Enter'||k===' '){if(!e.repeat)launch();return}
+  const step=e.shiftKey?1:7;
+  aim.x=clamp(aim.x+step*((k==='ArrowRight')-(k==='ArrowLeft')),27,393);
+  aim.y=clamp(aim.y+step*((k==='ArrowDown')-(k==='ArrowUp')),318,636);
+};
+$('help').onclick=()=>{cancel();paused=true;$('rules').showModal()};
+$('rules').onclose=()=>{paused=false};
+function finishThrow(){
+  const {target,start,span}=shot;
+  const event=land(state,target,start+span);
+  impact={...event,target,start:time};shot=null;
+  if(state.heat===100){
+    impact.remaining=state.items.filter(entry=>!entry.gone);
+    impact.landing=time;
+    impact.motion=!reduced.matches;
+  }
+  const {item,hit,hint,graze}=event,prize=prizes[item.kind];
+  if(hit){
+    effect('ok');
+    if(!reduced.matches)navigator.vibrate?.(28);
+    const reward=item.kind==='bonus'?'额外获得 2 圈':item.kind==='hat'?'隐藏结局 · 收摊！':`${prize.name} +${prize.value} 币`;
+    speak(prize.line,reward);
+    if(impact.remaining)$('live').textContent+='。血压满格，老板抱着奖品跑路了！';
+  }else{
+    effect('miss');
+    speak(graze?'哎哟，擦边啦！':'就差那么一点！',hint);
+  }
+}
+function hud(t){
+  const {left,value,heat,throws,finished}=state;
+  const age=impact?time-impact.start:99;
+  const closing=!!impact?.remaining;
+  const leaving=closing&&impact.motion&&age>=.52;
+  const dropping=throws===3&&age<.5&&!reduced.matches;
+  const mood=heat>=75?-2:heat>=40?-1:heat>=15?0:1;
+  if(!leaving){
+    const shaking=closing&&impact.motion?4*Math.sin(48*age):0;
+    group(shaking,0,()=>animal(0,mood,t,throws<3));
+  }
+  if(dropping){
+    const k=age*2;
+    group(94+10*k,137+221*k*k,()=>icon('hat',t),.91,k*tau);
+  }
+  if(!leaving)bubble(lines[0],lines[1],impact?.hit?teal:red);
+  else if(age>=1){
+    box(68,113,284,78,22,'#421939dc',night,4);
+    txt(210,138,'老板血压爆表！',25,gold);
+    txt(210,169,state.won.includes('hat')?'帽子都没了，快溜！':'再不跑就亏光啦！',19,cream);
+  }
+  box(1,220,418,58,10,'#7b3443',night,4);if(!leaving)paws();
+  box(13,238,97,31,16,night);txt(61,253,'剩 '+left+' 圈',18,cream);
+  box(311,238,97,31,16,night);coin(329,253);txt(373,253,value,18,gold);
+  txt(210,237,`老板血压  ${heat}%`,15,cream);
+  box(126,250,168,15,8,night);
+  if(heat)box(129,253,162*heat/100,9,5,heat>=75?'#ff484b':heat>=40?gold:'#83efd1');
+  if(leaving){
+    drawGetaway(age,impact.remaining,impact.landing,state.won.includes('hat'));
+    txt(210,698,age<2?'快！护住我的家当！':age<2.9?'溜了溜了！':'老板已跑路',26,gold);
+    txt(210,747,`你套走了价值 ${value} 币的奖品`,18,cream);
+    return;
+  }
+  if(throws<3)drawPrize({kind:'mystery'},{x:104,y:360},t);
+  for(const item of state.items){
+    if(dropping&&item.kind==='hat')continue;
+    const p=position(item,closing?impact.landing+age:time);
+    if(item.gone){
+      if(impact?.item===item&&age<.44){
+        drawPrize(item,impact.p,t,0,1+.12*Math.sin(age*8));
+      }else{
+        dot(item.x,item.y,23,10,'#123c4e42');txt(item.x,item.y,'✓',17,'#75cbbd');
+      }
+    }else{
+      const wobble=impact?.item===item&&impact.graze&&age<.52&&!reduced.matches ? .22*Math.sin(age*34)*(1-age/.52):0;
+      drawPrize(item,p,t,wobble);
+    }
+  }
+  if(!finished&&!shot&&(!impact||age>.41||aim)){
+    const lift=4*Math.sin(t*3);
+    dot(210,704,63,18,'#23132e88');
+    hoop(210,686+lift,53,0,aim?'#68ffe3':gold);
+    txt(210,685+lift,'向上拖',16,cream);
+    for(let j=0;j<Math.min(3,left-1);j++)hoop(52,709-11*j,25,.06);
+  }
+  const hint=closing?'血压满格，老板要跑路了！':finished?'正在收摊…':shot?'飞出去啦！':aim?'松手投圈 · 拖回原位取消':
+    throws===3?'帽子掉了！套中就收摊':throws===0?'向上拖动，瞄准金色底座再松手':'对准底座 · 小鸭子要提前瞄';
+  txt(210,760,hint,19,cream,370);
+}
+function renderRing(t,dt){
+  if(!paused&&!showBill&&!document.hidden)time+=dt;
+  if(shot&&time>=shot.start+shot.span)finishThrow();
+  const age=impact?time-impact.start:0;
+  hud(reduced.matches?0:time);
+  if(aim){
+    for(let i=1;i<12;i++){
+      const p=flight(aim,i/13);dot(p.x,p.y,2,1.6,'#ffffff8f');
+      if(i<=7)dot(p.x,p.y-p.height,3.5,3.5,gold,night,1.5);
+    }
+    const r=34*scaleAt(aim.y);
+    ctx.setLineDash([6,5]);dot(aim.x,aim.y,r,r*.65,'#fff7c82b','#fff9bb',3);ctx.setLineDash([]);
+    dot(aim.x,aim.y,3,3,'white',night,1.5);
+  }
+  if(shot){
+    const k=(time-shot.start)/shot.span,p=flight(shot.target,k),r=53+(34*scaleAt(shot.target.y)+5-53)*k;
+    dot(p.x,p.y,r,r*.65,null,'#19173296',5);
+    hoop(p.x,p.y-p.height,r,.18*Math.sin(2*tau*k));
+  }else if(impact&&age<.96&&!aim){
+    const {target,hit,graze}=impact;
+    const u=Math.min(1,age/.45),b=reduced.matches?0:Math.abs(Math.sin(u*tau))*(1-u)*(hit?9:graze?38:23);
+    ctx.save();ctx.globalAlpha=clamp((.96-age)*2.8,0,1);
+    hoop(target.x,target.y-b,34*scaleAt(target.y)+5,b*.01,hit?'#ffe971':'#ff9178');ctx.restore();
+    if(hit&&!reduced.matches)confetti(age);
+  }
+  if(impact?.motion&&!paused&&!showBill){
+    for(const [at,sfx] of [[.53,'throw'],[1.05,'click'],[2.12,'throw'],[3.21,'miss']]){
+      if(age>=at&&age-dt<at)effect(sfx);
+    }
+  }
+  if(state.finished&&age>(impact?.motion?exitAt:1.15)&&!showBill&&!paused)bill();
+}
+function receiptRows(){
+  const rows=[];
+  for(const key of new Set(state.won)){
+    const count=state.won.filter(v=>v===key).length;
+    rows.push([prizes[key].name+' × '+count,key==='hat'?'隐藏结局':key==='bonus'?'多投 2 圈':prizes[key].value*count+' 币']);
+  }
+  if(!rows.length)rows.push(['一个没套到','下次一定！']);
+  return [['开摊成本','10 币'],...rows,['奖品合计',state.value+' 币']];
+}
+function bill(){
+  showBill=true;
+  $('replay').hidden=!impact?.remaining;
+  const {title,headline}=reckoning(state),best=Math.max(read('best'),state.value);
+  save('best',best);
+  $('receipt').innerHTML=`<table>${receiptRows().map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+    <p id="total">${headline}</p><p>${title} · 投 ${state.throws} 圈，套中 ${state.won.length} 件</p>
+    <div id="best">本机最高奖品总价 ${best} 币</div>`;
+  $('bill').showModal();
+}
+$('replay').onclick=()=>{
+  if(!impact?.remaining)return;
+  $('bill').close();
+  showBill=false;
+  impact.start=time;
+  impact.motion=true;
+  enableAudio();
+  $('live').textContent='回放老板跑路，不重复计分。';
+};
+$('save').onclick=()=>saveTicket('老板，套一个',reckoning(state).headline,receiptRows(),reckoning(state).title,'动物夜市账单');
+$('bill').oncancel=e=>e.preventDefault();
+$('restart').onclick=()=>{$('bill').close();start();pad.focus({preventScroll:true})};
+start();runScene(renderRing);
+
+</script></body></html>

@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='17' fill='%23ff5153' stroke='%2339a66a' stroke-width='5'/%3E%3C/svg%3E">
+<title>老板，切两斤！ · Muse Play</title>
+<meta name="theme-color" content="#ff7953">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--ink:#512f24;--cream:#fff9df;--mint:#227e6f;--red:#dc442c;--gold:#ffcc43}
+body{margin:0;background:#efac64;color:var(--ink);font:700 16px/1.45 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:none;overflow:hidden}
+main{position:absolute;inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);display:grid;place-items:center}
+#stage{position:absolute;width:420px;height:800px;transform-origin:center;touch-action:none}
+svg{display:block;overflow:visible}
+text{fill:var(--ink);font-weight:850;letter-spacing:.1px}
+#world{position:absolute;pointer-events:none}
+button{cursor:pointer;color:inherit;font:inherit;background:var(--cream);border:3px solid var(--ink);border-radius:19px;box-shadow:0 4px var(--ink), inset 0 -4px #ffde9d;display:grid;place-items:center;padding:0 12px;transition:transform .13s}
+button:active{transform:translateY(3px);box-shadow:0 1px var(--ink)}
+button:focus-visible,#pad:focus-visible{outline:4px solid #287fff;outline-offset:2px}
+button:hover{filter:brightness(1.06)}
+.round{position:absolute;top:18px;width:46px;height:46px;border-radius:50%;padding:0}
+#sound{left:13px}#help{right:13px}
+#pad{position:absolute;inset:225px 0 auto;height:484px;cursor:crosshair;border-radius:38px;touch-action:none}
+#actions{position:absolute;top:716px;inset-inline:27px;display:flex;gap:14px;height:57px}
+#actions button{font-size:21px;flex:1}
+#actions #next{flex:1.5}
+.primary{background:#ffcd3f;box-shadow:0 4px var(--ink),inset 0 -5px #f19a22,inset 0 3px #ffe989}
+#market{position:absolute;inset:0;pointer-events:none}
+#market button,#market input{pointer-events:auto}
+#retry{position:absolute;left:43px;top:343px;height:46px;padding:0 11px;font-size:17px;border-width:2.5px}
+#ticket{position:absolute;left:44px;right:44px;top:453px;height:153px;border:3px solid var(--ink);border-radius:18px;background:#fff9df;box-shadow:0 4px #c17c43;display:grid;grid-template-rows:40px 64px 43px;padding:0 12px}
+#note{text-align:center;font-size:17px;align-content:center;border-bottom:2px dashed #e7bd7d}
+#ticket.final #note{color:#b63320}
+#bidline{display:grid;grid-template-columns:51px 1fr 51px;align-items:center;justify-items:center}
+#bidline button{border-radius:14px;height:46px;width:49px;font-size:28px;line-height:1;padding:0}
+#bidline button:disabled{opacity:.45;cursor:default}
+#bidline label{font-size:17px}
+#bid{font:900 31px/1 system-ui;color:var(--red);font-variant-numeric:tabular-nums;display:inline-block;min-width:47px;text-align:center;vertical-align:-2px}
+#price{width:100%;height:40px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer;touch-action:none}
+#price:disabled{opacity:.5;cursor:default}
+#price::-webkit-slider-runnable-track{height:12px;border:2px solid var(--ink);background:linear-gradient(to right,#44b192 var(--pct),#ffdf97 var(--pct));border-radius:9px}
+#price::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;margin-top:-11px;background:#ffca32;border:3px solid var(--ink);box-shadow:inset 0 3px #ffed83,0 2px var(--ink);border-radius:50%;height:30px;width:30px}
+#price::-moz-range-track{height:10px;background:#ffd984;border-radius:8px;border:2px solid var(--ink)}
+#price::-moz-range-thumb{height:25px;width:25px;background:#ffca32;border:3px solid var(--ink);border-radius:50%}
+#choices{position:absolute;top:716px;inset-inline:23px;height:57px;display:flex;gap:12px}
+#choices button{flex:1;font-size:20px;padding:0 3px}
+#choices button:disabled{opacity:.7;cursor:default}
+#stamp{position:absolute;top:343px;right:44px;transform:rotate(6deg);padding:6px 6px;background:#ffefbb;border:3px double #a45026;color:#933818;border-radius:9px;font-size:17px}
+#summary{text-align:center;font-size:15px;margin:4px auto 9px}
+[hidden]{display:none!important}
+dialog{padding:24px 23px 26px;width:min(355px,92vw);border-radius:26px;border:4px solid var(--ink);box-shadow:0 8px var(--ink);background:var(--cream);color:var(--ink);max-height:91dvh;overscroll-behavior:contain}
+dialog::backdrop{background:#321a16a1;backdrop-filter:blur(3px)}
+dialog h2{margin:0 auto 16px;text-align:center;font-size:26px}
+dialog p{margin:12px 0}dialog button{width:100%;height:50px;font-size:19px;margin-top:19px}
+dialog b{color:var(--red)}dialog small{font-size:14px;color:#805335}
+table{width:100%;font-size:15px;text-align:right;line-height:2;font-variant-numeric:tabular-nums;border-block:2px dashed #d1ab7e;padding:7px 0;border-spacing:0}
+td:first-child,th:first-child{text-align:left}
+th{font-size:14px;color:#916443}
+#total{text-align:center;font-size:22px;margin:9px 0}
+#best{text-align:center;font-size:15px;color:var(--mint)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bob{animation:bob 3s ease-in-out infinite;transform-origin:97px 226px}
+.blink{animation:blink 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.pop{animation:pop .33s both;transform-box:fill-box;transform-origin:center}
+.swipe{animation:swipe 3s ease-in-out infinite}
+@keyframes swipe{0%,20%{transform:translate(-8px,3px)}50%,75%{transform:translate(8px,-4px)}}
+@keyframes pop{0%{transform:scale(.78);opacity:.1}65%{transform:scale(1.05)}100%{transform:scale(1)}}
+@keyframes bob{50%{transform:translateY(3px) rotate(-1deg)}}
+@keyframes blink{0%,44%,48%,100%{transform:scaleY(1)}46%{transform:scaleY(.07)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="stage">
+<canvas id="world" aria-hidden="true"></canvas>
+<button class="round" id="sound" aria-label="关闭音效"></button>
+<button class="round" id="help" aria-label="玩法说明"><svg width="27" height="27" viewBox="0 0 28 28" fill="none" stroke="#512f24" stroke-width="4.5" stroke-linecap="round"><path d="M7.5 9a6.6 6.6 0 1 1 10 5.3q-3.5 1.8-3.5 3.3M14 24v.1"/></svg></button>
+<div id="pad" role="application" tabindex="0" aria-label="切菜板，拖动划一刀。键盘方向键移动刀线，Q 和 E 旋转，回车确认。"></div>
+<div id="market" hidden>
+<button id="retry">重切这单</button><div id="stamp"></div>
+<div id="ticket" class="pop">
+<div id="note"></div>
+<div id="bidline">
+<button id="less" aria-label="少报一枚金币">−</button>
+<label for="price">你的报价 <span id="bid"></span> 币</label>
+<button id="more" aria-label="多报一枚金币">+</button>
+</div>
+<input id="price" type="range" aria-label="还价金额" step="1">
+</div>
+<div id="choices"><button id="accept"></button><button id="counterbid" class="primary"></button></div>
+</div>
+<div id="actions" hidden><button id="again">重切这单</button><button id="next" class="primary">下一位</button></div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+</div>
+</main>
+<dialog id="rules">
+<h2>一刀能有多准？</h2>
+<p>看顾客要几斤，在砧板上按住拖动，<b>松手就切</b>。刀线会沿直线延伸。</p>
+<p>两块里更接近要求的那块会自动上秤。重量按切下的面积算，斜着切也行。</p>
+<p>切得越准，标价越高。分毫不差直接赚 <b>100 枚金币</b>，其余由你和顾客谈价。</p>
+<p>可以按顾客出价成交，或拖动滑条，看表情再还价。第一次喊高了还能再谈，<b>第二次喊高了顾客就走，收入为零</b>。</p>
+<p>重切只保留最后一刀的结果。做完 6 单就收摊。</p>
+<small>键盘也能玩。方向键移刀，Q / E 旋转，回车下刀。</small>
+<button class="primary" onclick="this.closest('dialog').close()">知道了</button>
+</dialog>
+<dialog id="bill">
+<h2 id="rank"></h2><div id="receipt"></div>
+<button id="save">保存小票</button>
+<button id="restart" class="primary">再摆一摊</button>
+</dialog>
+<script>
+'use strict';
+// Game and input coordinates are always in a 420 × 800 portrait space.
+const ink='#512f24',milk='#fff9df',red='#d83d28',teal='#167260',tau=Math.PI*2;
+const clamp=(n,l,h)=>Math.max(l,Math.min(n,h));
+const times=(n,draw)=>{for(let i=0;i<n;i++)draw(i)};
+function rand(seed){return ()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296)}
+let ctx;
+function group(x,y,fn,scale=1,angle=0,sy=scale){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(scale,sy);fn();ctx.restore();
+}
+function paint(p,fill,line,w=3){
+  if(fill){ctx.fillStyle=fill;ctx.fill(p)}
+  if(line){ctx.lineWidth=w;ctx.strokeStyle=line;ctx.stroke(p)}
+  return p;
+}
+function box(x,y,w,h,r,f,l,t){
+  const p=new Path2D();
+  r=Math.min(w/2,h/2,r);
+  p.moveTo(x+r,y);p.arcTo(x+w,y,x+w,y+h,r);p.arcTo(x+w,y+h,x,y+h,r);
+  p.arcTo(x,y+h,x,y,r);p.arcTo(x,y,x+w,y,r);p.closePath();
+  return paint(p,f,l,t);
+}
+function dot(x,y,a,b,f,l,w){
+  const p=new Path2D();p.ellipse(x,y,a,b,0,0,tau);return paint(p,f,l,w);
+}
+function path(d,f,s,w){return paint(new Path2D(d),f,s,w)}
+function txt(x,y,label,size,color=ink,width=500,outline,stroke=4){
+  ctx.font=`900 ${size}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  if(outline){ctx.lineWidth=stroke;ctx.strokeStyle=outline;ctx.strokeText(label,x,y,width)}
+  ctx.fillStyle=color;ctx.fillText(label,x,y,width);
+}
+function gradient(y,h,...colors){
+  const g=ctx.createLinearGradient(0,y,0,y+h);colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));return g;
+}
+function coin(x,y){
+  dot(x,y,13,13,'#ffb821',ink,2.7);dot(x,y-1,9,9,'#ffe65b','#f4991b',2);
+  group(x,y,()=>path('M0 -6L5 0L0 6L-5 0Z','#ec8d06'));
+}
+function sign(title){
+  group(210,43,()=>[...title].forEach((ch,i)=>{
+    group([-111,-65,-34,3,51,99][i],i<3?0:3,()=>{
+      const size=i<3?42:46,c=i<3?milk:'#ffdf4e';
+      txt(0,4,ch,size,ink,55,ink,10);txt(0,0,ch,size,c,55,ink,10);txt(0,0,ch,size,c,55,c,1.2);
+    },1,[-.08,.04,0,-.06,.05,.1][i]);
+  }),1,-.045);
+}
+function bubble(first,second,color=red){
+  const d='M197 95H373Q399 95 399 121V175Q399 200 373 200H197Q173 200 173 176L154 165L173 152V121Q173 95 197 95Z';
+  group(0,5,()=>path(d,'#4a201c55'));path(d,'#fffceb',ink,4);
+  txt(286,127,first,22,ink,200);
+  box(188,148,196,38,18,color===teal?'#d6f5d5':'#ffedbf');txt(286,167,second,19,color,182);
+}
+function animal(i,mood,t,cap=false){
+  const fur=['#fff4d9','#edaa62','#fff7e9','#ffe8b2','#fff7ed','#ffcc76'][i];
+  const cat=i===0||i===5;
+  const mirror=fn=>{fn();group(0,0,fn,-1,0,1)};
+  group(94,177+Math.sin(t*2)*1.8,()=>{
+    mirror(()=>{
+      if(cat){
+        path('M-63 -9L-61 -52Q-60 -62 -50 -57L-14 -34Z','#ffae4f',ink,4);
+        path('M-54 -22L-53 -46L-34 -32Z','#ff8372');
+      }else if(i===2){
+        path('M-47 -21Q-67 -82 -39 -77Q-20 -73 -17 -26Z',fur,ink,4);dot(-38,-51,7,18,'#ffb9b0');
+      }else if(i===3)path('M-37 -36Q-93 -42 -73 10Q-59 22 -40 -7Z','#96542c',ink,4);
+      else{dot(-44,-32,22,22,i===4?ink:fur,ink,4);dot(-44,-31,12,12,'#ef8867')}
+    });
+    path('M-62 -20Q-51 -47 0 -47Q51 -47 62 -20C85 31 50 47 0 47S-85 31 -62 -20Z',fur,ink,4);
+    if(cat)path('M-26 -42Q-26 -24 -19 -24Q-15 -24 -14 -46L-6 -46Q-6 -19 0 -19Q6 -19 6 -46L15 -44Q17 -23 21 -24Q27 -25 26 -42Q-2 -50 -26 -42','#ffb458');
+    if(i===1||i===3)dot(0,10,21,17,'#fff0c4');
+    mirror(()=>{
+      if(i===4)dot(-28,0,16,19,'#845747');
+      dot(-43,13,11,6,mood<=-2?'#ff6444':'#ff9981');path('M-46 11l-2 4M-40 11l-2 4',null,'#f66755',1.5);
+      if(cat)path('M-55 10l-18 -4M-55 17l-16 5',null,ink,3);
+      if(mood>0)path('M-36 2Q-27 -12 -19 2',null,ink,4.5);
+      else if(mood<0){
+        dot(-27,-1,4,4,ink);path(mood<-1?'M-37 -17l17 11':'M-37 -12l14 5',null,ink,3.5);
+      }else if(t%4>3.87)path('M-34 0h13',null,ink,4);
+      else{dot(-27,-1,6.5,8.6,'#40251c');dot(-29,-5,2.3,2.7,'white')}
+    });
+    if(mood<0){
+      dot(0,16,mood<-1?11:6,mood<-1?10:7,ink);
+      path('M43 -22Q29 -5 43 -4Q57 -5 43 -22Z','#8be1ff',ink,2.4);
+    }else{
+      path('M-8 11Q-1 37 8 11Z','#fa7461',ink,3);
+      mirror(()=>path('M0 5Q-1 16 -12 10',null,ink,3.5));
+    }
+    path('M-4 3Q0 1 4 3L0 7Z',ink,ink,2);
+    if(cap)group(0,-43,()=>{
+      path('M-40 2Q-34 -32 0 -31Q34 -32 39 0Z','#fc5038',ink,4);
+      box(-42,-6,88,14,8,'#ffb834',ink,3);dot(0,-18,9,9,milk,ink,2);txt(0,-18,'福',12);
+    },1,-.12);
+  });
+}
+function paws(i=0){
+  for(const x of [57,131]){
+    dot(x,226,18,14,['#fff4d9','#edaa62','#fff7e9','#ffe8b2','#fff7ed','#ffcc76'][i],ink,3.8);
+    group(x,226,()=>path('M-6 5v6M3 5v6',null,'#b87548',2.2));
+  }
+}
+function confetti(age){
+  if(age<0||age>1)return;
+  const rng=rand(70);ctx.save();ctx.globalAlpha=1-age*age;
+  times(46,i=>group(210+(rng()-.5)*450*age,454-(260+rng()*340)*age+720*age*age,()=>{
+    box(-3,-6,6,12,2,['#ff6438','#ffd43b','#35b996','#fff2d2'][i%4]);
+  },1,age*11+i));ctx.restore();
+}
+
+const $=id=>document.getElementById(id);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function fit(){
+  const box=document.querySelector('main').getBoundingClientRect();
+  const s=Math.min(box.width/420,box.height/800);
+  $('stage').style.transform=`scale(${s})`;
+  resizeScene(box.width/s,box.height/s,s);
+}
+addEventListener('resize',fit);
+let muted=false, audioCtx;
+function read(key){try{return +localStorage.getItem(storeKey+key)||0}catch{return 0}}
+function save(key,value){try{localStorage.setItem(storeKey+key,value)}catch{}}
+function soundIcon(){
+  const P=(d,f,c,w)=>`<path d="${d}" fill="${f}" stroke="${c}" stroke-width="${w}"/>`;
+  $('sound').setAttribute('aria-label',muted?'打开音效':'关闭音效');
+  $('sound').innerHTML=`<svg width="27" height="27" viewBox="0 0 28 28" stroke-linecap="round">${P('M2 10h5l7 -6v20l-7 -6h-5Z',ink,ink,2)+P(muted?'M19 10l7 8M19 18l7 -8':'M19 10q4 4 0 8M23 6q7 8 0 16','none',ink,3)}</svg>`;
+}
+function enableAudio(){
+  if(muted)return;
+  try{
+    audioCtx??=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+  }catch{}
+}
+// Short synthesized knife and scale sounds, no soundtrack.
+function effect(kind){
+  const ctx=audioCtx;
+  if(muted||!ctx)return;
+  const now=ctx.currentTime;
+  const gain=ctx.createGain(),osc=ctx.createOscillator();
+  osc.type=kind==='cut'?'triangle':'sine';
+  osc.frequency.value={throw:315,cut:490,ok:1190,click:550,miss:240}[kind];
+  osc.frequency.exponentialRampToValueAtTime({throw:625,cut:45,ok:1188,click:720,miss:140}[kind],now+.09);
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(kind==='cut'?.37:.09,now+.006);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+(kind==='ok'?.42:.17));
+  osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(now+.46);
+  if(kind==='cut'){
+    const buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.13),ctx.sampleRate),data=buf.getChannelData(0);
+    for(let i=0;i<data.length;i++)data[i]=(Math.random()-.5)*(1-i/data.length);
+    const src=ctx.createBufferSource();src.buffer=buf;src.connect(gain);src.start();
+  }
+}
+$('sound').onclick=()=>{muted=!muted;save('mute',+muted);soundIcon();enableAudio();effect('click')};
+
+let backdrop,layout;
+function resizeScene(w,h,zoom){
+  const view=$('world'),dpr=Math.min(3,Math.max(1.7,zoom*devicePixelRatio),Math.sqrt(5100000/(w*h)));
+  const x=(w-420)/2,y=(h-800)/2;
+  Object.assign(view.style,{width:w+'px',height:h+'px',left:-x+'px',top:-y+'px'});
+  view.width=Math.round(w*dpr);view.height=Math.round(h*dpr);
+  backdrop=document.createElement('canvas');backdrop.width=view.width;backdrop.height=view.height;
+  const setup=c=>{
+    ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,x*dpr,y*dpr);
+    ctx.lineJoin=ctx.lineCap='round';
+  };
+  layout={x,y,w,h};setup(backdrop);background(layout);setup(view);
+}
+function clearScene(){
+  ctx.save();ctx.resetTransform();ctx.drawImage(backdrop,0,0);ctx.restore();
+}
+function coords(e){
+  const b=$('stage').getBoundingClientRect();
+  return [(e.clientX-b.left)*420/b.width,(e.clientY-b.top)*800/b.height];
+}
+function runScene(draw){
+  let last=0,time=0;
+  function frame(now){
+    if(now-last>=1000/45){
+      const dt=Math.min(.075,(now-last)/1000);last=now;time+=dt;
+      clearScene();draw(time,dt);
+    }
+    requestAnimationFrame(frame);
+  }
+  muted=!!read('mute');fit();soundIcon();requestAnimationFrame(frame);
+}
+// Export the same receipt layout without access to photos or a network.
+function saveTicket(title,headline,rows,footer,filename){
+  const previous=ctx,c=document.createElement('canvas');
+  c.width=840;c.height=2*(350+rows.length*50);
+  try{
+    ctx=c.getContext('2d');ctx.scale(2,2);ctx.lineJoin='round';
+    const h=c.height/2;
+    box(0,0,420,h,0,'#204456');box(19,19,382,h-38,23,milk,ink,4);
+    sign(title);group(0,48,()=>{animal(0,1,0);bubble('动物小镇的收摊小票',headline);paws() },.85);
+    rows.forEach(([a,b],i)=>{
+      const y=279+i*50;box(43,y-25,334,1,0,'#ecc495');
+      txt(123,y,a,17,ink,153);txt(280,y,b,18,teal,173);
+    });
+    txt(210,h-47,footer,19,red,333);
+    const a=document.createElement('a');a.download=filename+'.png';a.href=c.toDataURL('image/png');a.click();
+  }finally{ctx=previous}
+}
+
+// Coordinates are in the board's local space, with (0,0) at its center.
+function area(poly) {
+  let sum = 0, prev = poly.at(-1);
+  for (const p of poly) {
+    sum += prev[0]*p[1] - prev[1]*p[0];
+    prev = p;
+  }
+  return Math.abs(sum)/2;
+}
+
+function slice(poly,a,b) {
+  const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
+  if(len<24) return null;
+  const normal=[-dy/len,dx/len];
+  const signed=([x,y])=>(x-a[0])*normal[0]+(y-a[1])*normal[1];
+  const halves=[[],[]], hits=[];
+  let prev=poly.at(-1), d=signed(prev);
+  for(const p of poly) {
+    const e=signed(p);
+    if ((d>=0)!==(e>=0)) {
+      const t=d/(d-e);
+      const hit=prev.map((v,i)=>v+t*(p[i]-v));
+      halves.forEach(part=>part.push(hit));
+      hits.push((hit[0]-a[0])*dx/len+(hit[1]-a[1])*dy/len);
+    }
+    halves[+(e<0)].push(p);
+    prev=p; d=e;
+  }
+  const sizes=halves.map(area), total=sizes[0]+sizes[1];
+  // Extend a slash through the food, but never count a swipe entirely off it.
+  if(!hits.length || Math.max(...hits)<0 || Math.min(...hits)>len || Math.min(...sizes)<total*.002) return null;
+  return {normal, halves, fractions:sizes.map(s=>s/total)};
+}
+
+function weigh(cut,whole,target) {
+  // All displayed weights and differences use integer hundredths of a jin.
+  const left=Math.round(cut.fractions[0]*whole);
+  const weights=[left,whole-left];
+  const pick=+(Math.abs(weights[1]-target)<Math.abs(left-target));
+  const weight=weights[pick], error=weight-target;
+  const diff=Math.abs(error);
+  const coins=diff===0 ? 100 : diff<=5 ? 80 : diff<=15 ? 50 : diff<=30 ? 30 : diff<=50 ? 15 : 5;
+  return {pick,weight,error,coins};
+}
+
+// An order holds one buyer's temperament through all retries.
+function quote(row,temper) {
+  if(row.error===0)return null;
+  const list=row.coins;
+  const first=Math.round(list*(row.error>0 ? .65 : .60));
+  const room=list-first;
+  const limit=first+Math.max(1,Math.round(room*(.34+temper*.66)));
+  return {list,first,offer:first,limit,turn:1};
+}
+
+function negotiate(deal,price){
+  const {offer,list,first,limit,turn}=deal;
+  if(!Number.isInteger(price)||price<offer||price>list)throw new RangeError('报价超出范围');
+  if(price<=limit)return {coins:price,extra:price-first,status:price===offer?'accept':'sold'};
+  if(turn===2)return {coins:0,extra:0,status:'lost'};
+  return {...deal,turn:2,offer:offer+Math.ceil((limit-offer)/2)};
+}
+
+function background({x,y,w,h}){
+  box(-x,-y,w,h,0,'#ffeead');
+  box(-x,0,w,230,0,gradient(0,225,'#76d9df','#fff4b5'));
+  const rng=rand(23);
+  for(let a=-x;a<420+x;a+=104){
+    const top=60+50*rng();
+    box(a,top,98,150,5,'#ffde99');box(a-5,top,107,12,5,'#ec956f');
+    times(2,k=>box(a+16+k*42,top+26,24,38,3,'#8abfb9'));
+    dot(a,193,68,45+40*rng(),'#94bf57');
+  }
+  for(let i=0;i<=Math.ceil(x/180);i++)for(const side of [-1,1]){
+    group(side===1?405+i*187:-169-i*187,190,()=>{
+      box(-3,-24,183,78,4,'#b26238','#843e25');
+      times(12,j=>group(16+(j%4)*43,Math.floor(j/4)*26-44+rng()*20,()=>{
+        dot(0,0,23,23,['#fc7434','#afe14d','#ff5140','#fbb628'][(i+(side===1?2:1))%4],'#944327',2.6);
+        dot(-8,-9,6,4,'#fff6afbb');path('M0 -19q-2 -18 17 -12q-4 12 -17 12Z','#509e47','#39633c',2);
+      }));
+      box(-5,12,191,52,5,'#df8740','#833f25');box(0,16,181,7,2,'#ffbd62');box(60,27,60,9,5,'#97462b');
+    });
+  }
+  for(let i=Math.floor(-x/60);i<Math.ceil((420+x)/60);i++)group(i*60,0,()=>{
+    box(0,-y,60,y+48,0,i%2?'#fff7d3':'#f76049');
+    path('M0 46A30 28 0 0 0 60 46',i%2?'#ffdf9d':'#d94439','#7f3c2b',3);
+    path('M0 41Q30 57 60 41V2H0Z',i%2?'#fff7d3':'#f76049');
+    path('M10 50Q12 58 22 60',null,'#ffffff80',5);
+  });
+  sign('老板，切两斤');
+  for(let b=280;b<800+y;b+=96){
+    box(-x,b,w,96,0,gradient(b,96,'#ffc17a','#ef985b'),'#a95e39',4);
+    for(let a=-x;a<w;a+=520)group(a,b,()=>{
+      path('M0 23q110 8 200 0t220 1M10 61q190 -5 295 5t210 2',null,'#b96a473f',4);
+      dot(73,48,25,6,null,'#c9864b60',3);
+    });
+  }
+  box(-x-2,226,w+4,57,0,'#ee9a51',ink,4);box(-x,228,w,7,0,'#ffcc86');box(-x,272,w,9,0,'#bf6939');
+  for(const s of [-1,1])group(210+s*215,406,()=>{
+    box(0,0,1200,1200,12,'#fff3db','#b35c3c',3);
+    times(24,i=>{box(i*50,0,25,1200,0,'#f04d3d62');box(0,i*50,1200,25,0,'#f04d3d62')});
+  },s,s*.32,1);
+  group(528,490,()=>{
+    box(-38,-149,82,195,10,'#c4dce2',ink,5);path('M-27 -143V39',null,'#fcffff',10);
+    path('M-16 -37L40 -103V-76L-16 -10Z M-16 2L40 -64V-55L-16 12Z','#ffffff91');
+    dot(22,-128,7,7,'#e99652',ink);box(4,45,31,37,3,'#efebd3',ink,4);box(-1,66,41,109,12,'#aa5131',ink,5);
+    dot(18,91,5,5,milk,ink,2);dot(18,148,5,5,milk,ink,2);
+  },1,.27);
+  group(-104,464,()=>{
+    times(3,i=>group(i*26-18,0,()=>{
+      path('M-9 152Q-17 119 -8 70L-22 -116Q-9 -146 -5 -116L4 -51L10 -152Q22 -174 25 -148L15 65L12 155Q3 172 -9 152Z','#7eb649','#475430',4);
+      path('M-6 145Q-12 123 -5 55L12 55L8 151Q0 161 -6 145','#fff3bd');path('M3 41L7 -45',null,'#c8e87d',5);
+    },1,i*.18-.2));box(-33,25,101,21,6,'#ef5143',ink,4);
+  },1,-.39);
+  group(210,463,()=>{
+    box(-190,-155,380,341,33,'#99472c4d');box(-190,-165,380,341,33,'#bf6b37',ink,4);
+    box(-190,-165,380,331,33,'#f29d4c',ink,4);box(-186,-161,372,320,31,'#ffe5a5');
+    box(-184,-155,368,314,29,gradient(-155,314,'#ffde9d','#ffd289','#ffc378'));
+    box(-172,-148,344,299,22,null,'#ffe7a3',5);box(-172,-151,344,299,22,null,'#d88d48',4);
+    times(40,()=>group(rng()*286-143,rng()*275-137,()=>path('M0 0q12 -2 24 0',null,rng()<.5?'#d784322d':'#fff9c852',3)));
+    dot(-146,-124,11,11,'#a85630',ink,2.8);
+  });
+  group(210,677,()=>{
+    box(-150,-31,300,61,17,'#177066',ink,3.7);box(-150,-34,300,57,16,gradient(-34,57,'#5ed0ac','#30a890'),ink,3.7);
+    box(-161,-40,322,12,6,'#e7f1de',ink,3.4);box(-136,-20,163,33,6,'#203d34',ink,2.7);
+    txt(-114,-3,'净重',13,'#d5fac1');txt(11,-3,'斤',15,'#d5fac1');
+  });
+}
+
+// Flatten the three hand-drawn outlines into polygons without a browser SVG path.
+function contour(d){
+  const out=[];
+  for(const [,kind,args] of d.matchAll(/([MLQC])([^MLQCZ]+)/g)){
+    const nums=args.trim().split(/\s+/).map(Number);
+    if(kind==='M'||kind==='L'){out.push(nums);continue}
+    const points=[out.at(-1)];
+    for(let i=0;i<nums.length;i+=2)points.push(nums.slice(i,i+2));
+    for(let i=1;i<=50;i++){
+      const t=i/50;
+      let ps=points;
+      while(ps.length>1)ps=ps.slice(1).map((p,k)=>p.map((n,j)=>ps[k][j]*(1-t)+n*t));
+      out.push(ps[0]);
+    }
+  }
+  return out;
+}
+function polygon(poly){
+  const p=new Path2D();p.moveTo(...poly[0]);for(const v of poly.slice(1))p.lineTo(...v);p.closePath();return p;
+}
+const oval=(rx,ry,shape=()=>1)=>Array.from({length:360},(_,i)=>{
+  const a=i*Math.PI/180, r=shape(a);
+  return [rx*Math.cos(a)*r,ry*Math.sin(a)*r];
+});
+const contours=[
+  oval(133,133),
+  contour('M-143 -66Q-124 -106 -54 -82C30 -54 54 -124 137 -83Q166 -69 149 -10L136 65Q129 94 91 89C16 70 -18 118 -91 86Q-169 60 -143 -66Z'),
+  oval(130,130,a=>1+.022*Math.cos(24*a)),
+  contour('M-157 -16Q-126 -82 -36 -80Q38 -85 98 -19Q128 -56 155 -64L144 0L155 60Q129 56 98 18Q21 101 -97 55Q-159 27 -157 -16Z'),
+  contour('M-149 -38Q-134 -86 -90 -55Q-62 -42 -78 -100Q-75 -135 -36 -125Q-12 -124 -21 -53Q-19 -27 19 -64Q59 -102 82 -70Q92 -52 72 -25Q58 -7 98 -15Q160 -36 155 11Q154 44 98 45Q54 39 80 81Q96 120 55 127Q18 128 7 73Q4 37 -39 76Q-91 129 -109 90Q-117 73 -86 39Q-72 17 -116 13Q-161 5 -149 -38Z'),
+  oval(136,132,a=>1+.016*Math.cos(13*a))
+];
+function drawItem(i,outline){
+  const noise=rand(102);
+  const edge=['#184533',ink,ink,'#293e47',ink,ink][i];
+  ctx.save();
+  paint(outline,['#39a66a','#ff9584','#fff5da','#73ccc9','#e2a64c','#ffd45b'][i]);
+  ctx.clip(outline);
+  if(i===0){
+    times(26,j=>group(0,0,()=>path('M-8 -135L-3 -121L4 -120L9 -135Z','#178055'),1,j*tau/26));
+    dot(0,0,124,124,'#a1db68');dot(0,0,119,119,'#fff2bd');
+    const g=ctx.createRadialGradient(0,0,0,0,0,112);
+    ['#fa4043','#ff5153','#ff5c57','#ff8170','#ffdfae'].forEach((c,k)=>g.addColorStop(k/4,c));
+    dot(0,0,112,112,g);
+    times(270,()=>{const a=noise()*tau,r=Math.sqrt(noise())*107;dot(r*Math.sin(a),r*Math.cos(a),noise()*2+.4,noise()*2+.4,noise()>.5?'#fffca035':'#d9163033')});
+    times(22,k=>group(0,0,()=>group(0,k<15?-81-noise()*10:-43-noise()*12,()=>{
+      path('M0 7C-16 -13 16 -13 0 7','#3b2421');dot(-1.6,-3.7,1.4,1.8,'#ffe6ba');
+    },1,.28-noise()*.56),1,k<15?k*tau/15+.07:k*tau/7));
+    path('M-91 -46Q-83 -63 -65 -77M-56 -84l5 -3',null,'#ffecbcce',6);
+  }else if(i===1){
+    path('M-170 -65C-82 -135 -80 -28 31 -71S108 -45 170 -67V-41C53 10 45 -28 -7 -11S-97 -56 -170 -10Z','#e34f50');
+    path('M-170 -13C-117 -69 -53 35 16 -13S86 0 170 -47V-14Q102 26 56 10C-28 -5 -13 59 -124 9L-170 17Z','#ffe6b6');
+    path('M-160 30C-101 -1 -61 86 11 35S129 37 170 11V60C124 88 73 37 -21 74Q-96 101 -170 43Z','#d54249');
+    path('M-160 47Q-66 113 6 69T170 56V98H-170Z','#ffddb5');
+    path('M-116 -65q28 -13 60 2M51 -67q34 -17 60 -6M-109 43l22 9',null,'#ffd2a8',6);
+  }else if(i===2){
+    dot(0,0,114,114,'#ffbf92');dot(0,0,108,108,'#ffd8be');
+    times(24,k=>group(0,0,()=>{dot(0,-118,11,10,'#ffebc7');path('M-8 -117Q-3 -127 6 -121',null,'white',4)},1,k*tau/24));
+    times(8,k=>group(0,0,()=>group(0,-78,()=>{
+      path('M0 24Q-42 -15 0 -22Q42 -15 0 24','#ff4d43','#af3828',2);
+      path('M0 -20l-13 -9 4 10 -7 4 14 -1 11 7 -4 -9 11 -8Z','#5caa46');
+      times(6,j=>dot(j%3*8-8,Math.floor(j/3)*9-6,1.4,2.6,milk));
+    }),1,k*tau/8));
+    dot(0,0,44,44,'#fff4ce');times(6,k=>group(0,0,()=>{dot(0,-23,12,12,'#6564a3','#403555',2);dot(3,-28,4,3,'#fff9df')},1,k*tau/6));dot(0,0,10,10,'#fb4b56');
+  }else if(i===3){
+    path('M-158 10Q-47 50 106 4L77 96H-163Z','#fff2bd');
+    path('M-158 -39Q-55 -133 94 -11Q5 -59 -158 -21','#3099ac');
+    path('M-83 -69Q-32 -4 -87 61',null,'#246877',5);dot(-114,-17,16,16,'white',ink);dot(-118,-17,10,10,ink);dot(-121,-21,3,3,'white');
+    path('M-160 1q18 6 26 -3',null,ink,3);
+    times(5,j=>times(3,k=>group(-49+24*j,-31+7*j+k*18,()=>path('M0 -10Q20 0 0 10',null,'#377c83aa',3))));
+    path('M102 -22L99 20M119 -14l31 -30M118 2h23M118 13l33 27',null,'#397688',4);path('M-36 7Q32 -6 -2 39Z','#47a6bc',edge,3);
+  }else if(i===4){
+    path('M-126 -31Q-103 -16 -57 -17Q-54 -59 -54 -99M-57 -17Q-28 38 49 -50M-84 81Q-25 -16 47 12L125 11M25 9L54 100',null,'#ffd775',40);
+    path('M-146 -21l20 -24M-110 -4l11 -35M-72 -68q20 9 46 2M-78 41l30 28M23 65l41 -8M71 -7L68 32M109 -8l6 45M28 -52l26 21',null,'#b47332',4);
+  }else{
+    dot(-10,-8,119,119,'#ffeb92');
+    times(19,j=>{
+      const a=j*2.4,r=26+noise()*79,x=r*Math.cos(a),y=r*Math.sin(a),s=4+noise()*13;
+      dot(x,y+3,s,s,'#fffac6');dot(x,y,s,s,'#ffc248');
+      path(`M${x-s} ${y}q${s} -${2*s} ${s*2} 0`,null,'#e89c38',3);
+    });
+  }
+  ctx.restore();paint(outline,null,edge,4);
+}
+
+const storeKey='lj1.';
+$('help').onclick=()=>{cancelAim();$('rules').showModal()};
+const names=['西瓜','五花肉','草莓蛋糕','鲜鱼','生姜','月球'];
+const defaultWeights=[[680,200],[460,150],[360,100],[540,200],[280,80],[980,300]];
+const fmt=n=>(n/100).toFixed(2);
+let keyboardMode=false;
+let orders,index,historyRows,food,phase,drag,keyAim,timer,round=0;
+const pad=$('pad');
+const score=()=>historyRows.reduce((sum,row)=>sum+row.coins,0);
+function start(){
+  orders=defaultWeights.map(([whole,target],i)=>{
+    if(round){
+      target=[200,100,150,200,100,300][i];
+      whole=10*Math.round(target*(2.14+Math.random()*1.98)/10);
+    }
+    return {whole,target,name:names[i],temper:Math.random()};
+  });
+  round++;
+  historyRows=[];index=0;ready();
+}
+let mood=0,say=[],aim=null,miss=false,clock=0,stamp=0,party=-2,slip;
+function ready(){
+  clearTimeout(timer);
+  phase='ready';drag=keyAim=pending=aim=null;miss=false;party=-2;mood=0;
+  $('market').hidden=$('actions').hidden=true;pad.hidden=false;
+  if(keyboardMode)pad.focus({preventScroll:true});
+  const order=orders[index];
+  food=polygon(contours[index]);
+  say=[`老板，切 ${order.target/100} 斤！`,`${order.name} · 共 ${order.whole/100} 斤`,ink];
+  $('live').textContent=say.slice(0,2).join('。')+'。按住划一刀，松手上秤';
+}
+function cancelAim(){drag=keyAim=aim=null}
+function point(e){const [x,y]=coords(e);return [x-210,y-463]}
+function line(a,b){aim=[a,b]}
+function commit(a,b){
+  cancelAim();
+  if(phase!=='ready')return;
+  const cut=slice(contours[index],a,b);
+  if(!cut){miss=true;$('live').textContent='没切到，划过食材再松手';effect('miss');return}
+  phase='weighing';effect('cut');stamp=clock;
+  const order=orders[index],row=weigh(cut,order.whole,order.target);
+  const [nx,ny]=cut.normal,sign=row.pick===0?1:-1;
+  const pos=clamp(72+sign*(nx*a[0]+ny*a[1])*.66,50,125);
+  pending={row,deal:quote(row,order.temper),x:sign*pos*nx,y:sign*pos*ny,
+    halves:cut.halves.map(polygon),nx,ny};
+  timer=setTimeout(()=>{
+    pad.hidden=true;
+    if(!pending.deal)settle({coins:100,extra:0,status:'perfect'});
+    else bargain();
+  },reduced.matches?60:510);
+}
+pad.onpointerdown=e=>{
+  if(phase!=='ready'||drag||e.button!==0||!e.isPrimary)return;
+  keyboardMode=false;enableAudio();cancelAim();pad.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,a:point(e)};
+};
+pad.onpointermove=e=>{if(e.pointerId===drag?.id)line(drag.a,point(e))};
+pad.onpointerup=e=>{if(e.pointerId===drag?.id)commit(drag.a,point(e))};
+pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId===drag?.id)cancelAim()};
+window.addEventListener('blur',cancelAim);
+pad.onkeydown=e=>{
+  if(drag||phase!=='ready')return;
+  const k=e.key.toLowerCase();
+  if(k==='escape'){cancelAim();return}
+  if(!['arrowleft','arrowright','arrowup','arrowdown','q','e','enter',' '].includes(k))return;
+  e.preventDefault();enableAudio();
+  keyboardMode=true;keyAim??={x:0,y:0,angle:Math.PI/2};
+  const p=keyAim,step=e.shiftKey?1:4;
+  p.x+=step*((k==='arrowright')-(k==='arrowleft'));
+  p.y+=step*((k==='arrowdown')-(k==='arrowup'));
+  p.angle+=.06*((k==='e')-(k==='q'));
+  p.x=Math.max(-150,Math.min(150,p.x));p.y=Math.max(-150,Math.min(150,p.y));
+  const end=l=>[p.x+l*Math.cos(p.angle),p.y+l*Math.sin(p.angle)];
+  if(k==='enter'||k===' ')commit(end(-250),end(250));else line(end(-250),end(250));
+};
+$('again').onclick=()=>{if(phase==='result'){effect('click');historyRows.pop();ready()}};
+$('next').onclick=()=>{
+  if(phase!=='result')return;
+  effect('click');
+  if(index<5){index++;ready();return}
+  phase='end';const money=score(),best=Math.max(money,read('best'));
+  save('best',best);
+  $('rank').textContent=money>=480?'人形电子秤':money>=300?'菜场一把刀':money>=160?'熟练摊主':'明天继续练刀';
+  slip={money,rows:historyRows.map((r,i)=>[names[i]+' '+fmt(r.weight)+'斤',r.coins+' 币'])};
+  const rows=historyRows.map(({weight,coins,error},i)=>`<tr style="color:${Math.abs(error)<=15?teal:ink}"><td>${names[i]}</td><td>${fmt(orders[i].target)}</td><td>${fmt(weight)}</td><td>+${coins}</td></tr>`);
+  const closest=historyRows.reduce((j,o,i)=>Math.abs(o.error)<Math.abs(historyRows[j].error)?i:j,0);
+  const extra=historyRows.reduce((total,row)=>total+row.extra,0);
+  const lost=historyRows.filter(row=>row.status==='lost').length;
+  $('receipt').innerHTML=`<table><thead><tr><th>收摊小票</th><th>要买 / 斤</th><th>实切 / 斤</th><th>金币</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <p id="total">今天赚了 <b>${money}</b> 枚金币</p>
+    <div id="summary">成交 ${6-lost} 单 · 谈崩 ${lost} 单 · 还价多赚 ${extra} 币</div>
+    <div id="best">最准一刀 · ${names[closest]} · 误差 ${fmt(Math.abs(historyRows[closest].error))} 斤<br>本机最高 ${best} 枚金币</div>`;
+  $('bill').showModal();
+};
+$('bill').oncancel=e=>e.preventDefault();
+$('restart').onclick=()=>{$('bill').close();effect('click');start()};
+
+let pending=null;
+const lines=[
+  ['多的算送我呗？','少了，抹个零呗？','甜！下回还来！'],
+  ['肥的那块送我吧！','红烧肉不够一锅呀','今晚加个硬菜！'],
+  ['奶油别算钱嘛！','蜡烛都没地儿插啦','这块留给寿星！'],
+  ['鱼刺也要收钱呀？','这点只够塞牙缝！','回家就下锅！'],
+  ['姜皮也算钱吗？','这点姜能驱寒吗？','这姜还是你家好！'],
+  ['月光不收费吧？','这月亮缺得有点多','今晚我请客赏月！']
+];
+function bargain(){
+  phase='bargain';
+  const {row,deal}=pending;
+  const {offer,list,turn}=deal, last=turn===2;
+  const desc=`${row.error>0?'多':'少'} ${fmt(Math.abs(row.error))} 斤`;
+  const request=last?'我再加点，行吗？':lines[index][row.error>0?0:1];
+  if(!last)stamp=clock;
+  say=[request,`我出 ${offer} 币`,red];
+  $('stamp').textContent=desc;
+  $('ticket').classList.toggle('final',last);
+  $('accept').textContent=`${offer} 币成交`;
+  const price=$('price');
+  price.min=offer+1;price.max=list;
+  price.value=offer+Math.ceil((list-offer)/2);
+  price.disabled=price.min===price.max;
+
+  updateBid();
+  $('market').hidden=false;
+  $('live').textContent=`切了${fmt(row.weight)}斤，${desc}。${request}我出${offer}币。标价${list}币。${$('note').textContent}`;
+  if(keyboardMode)(price.disabled?$('accept'):price).focus({preventScroll:true});
+  effect(last?'miss':'click');
+}
+function updateBid(){
+  if(phase!=='bargain')return;
+  const {deal}=pending, price=$('price'), value=+price.value;
+  $('bid').textContent=value;
+  $('counterbid').textContent=`还价 ${value} 币`;
+  $('less').disabled=value<=+price.min;
+  $('more').disabled=value>=+price.max;
+  price.style.setProperty('--pct',price.disabled?'100%':100*(value-price.min)/(price.max-price.min)+'%');
+  const margin=Math.ceil((deal.list-deal.first)/6);
+  mood=value<=deal.limit-margin?1:value>=deal.limit+margin?-1:0;
+  const cue=mood===1?'直点头':mood===0?'在犹豫':'嫌贵了';
+  $('note').textContent=deal.turn===1?`顾客${cue} · 拖动调价，可还两次`:`顾客${cue} · 最后一次，谈崩 0 币`;
+}
+$('price').oninput=updateBid;
+$('less').onclick=()=>{$('price').stepDown();updateBid()};
+$('more').onclick=()=>{$('price').stepUp();updateBid()};
+$('retry').onclick=()=>{if(phase==='bargain'){effect('click');ready()}};
+function respond(accept){
+  if(phase!=='bargain')return;
+  const {deal}=pending;
+  const result=negotiate(deal,accept?deal.offer:+$('price').value);
+  if(result.turn===2){
+    pending.deal=result;
+    bargain();
+    // A double tap on the first counter mustn't also spend the last chance.
+    $('counterbid').disabled=true;
+    setTimeout(()=>{$('counterbid').disabled=false},450);
+  }else settle(result);
+}
+$('accept').onclick=()=>respond(true);
+$('counterbid').onclick=()=>respond(false);
+function settle(result){
+  const {row}=pending;
+  const {coins,extra,status}=result;
+  const perfect=status==='perfect',lost=status==='lost';
+  phase='result';
+  historyRows.push({...row,...result});
+  $('market').hidden=true;
+  stamp=clock;
+  const reply=perfect?'神了！分毫不差！':lost?'太贵啦，我再逛逛':status==='accept'?'老板爽快！':lines[index][2];
+  const desc=perfect?'满分！100 币':lost?'没卖出 · 0 币':extra?`还价多赚 ${extra} 币`:`成交 ${coins} 币`;
+  mood=lost?-1:1;say=[reply,desc,lost?red:teal];
+  if(perfect||extra>0)party=clock;
+  effect(lost?'miss':'ok');
+  $('next').textContent=index===5?'收摊结账':'下一位';
+  $('actions').hidden=false;
+  $('live').textContent=`切了${fmt(row.weight)}斤，${reply}，${desc}。本单收入${coins}枚金币。`;
+  if(keyboardMode)$('next').focus({preventScroll:true});
+}
+function renderCut(t){
+  clock=t;
+  const age=reduced.matches?1:t-stamp;
+  const u=1-(1-clamp(age/.28,0,1))**3;
+  animal(index,mood,reduced.matches?0:t);
+  bubble(...say);
+  box(-layout.x,226,layout.w,10,0,'#ffc974');paws(index);
+  box(24,240,135,34,17,'#fff4ca',ink,2.8);txt(91,257,`第 ${index+1} / 6 单`,18);
+  times(6,n=>dot(170+n*16,257,5.1,5.1,n<index?'#57bd8c':n===index?'#ffeb51':'#bc6c39','#83462c',1.7));
+  box(275,240,120,34,17,'#663721',ink,2.8);coin(296,257);txt(347,257,score(),20,'#fff0ab');
+  const f=phase==='bargain'?u:phase==='result'&&pending.deal?1-u:0;
+  group(210,463-85*f,()=>{
+    if(!pending){
+      group(0,8,()=>paint(food,'#86391e59'));drawItem(index,food);
+      if(aim){
+        const [[x,y],[bx,by]]=aim,dx=bx-x,dy=by-y;
+        ctx.save();ctx.clip(box(-188,-164,376,325,32));
+        group(x,y,()=>{
+          path('M-600 0H600',null,'#55271699',5);
+          ctx.setLineDash([8,8]);path('M-600 0H600',null,milk,3);
+        },1,Math.atan2(dy,dx));
+        path(`M${x} ${y}L${bx} ${by}`,null,'white',4);dot(x,y,5,5,milk,ink,2);dot(bx,by,6,6,milk,ink,2);ctx.restore();
+      }
+    }else{
+      const {row,nx,ny,halves,x,y}=pending;
+      halves.forEach((half,i)=>{
+        const shift=(i?-1:1)*13*(phase==='weighing'?u:1),picked=i===row.pick;
+        group(nx*shift,ny*shift,()=>{
+          ctx.globalAlpha=picked?1:.5;
+          group(0,7,()=>paint(half,'#72361573'));
+          ctx.save();ctx.clip(half);drawItem(index,food);ctx.restore();
+          paint(half,null,picked?'#fff9cc':ink,picked?4:2);
+        });
+      });
+      if(phase==='result'){
+        box(x-46,y-17,92,34,17,'#fff7c5',ink,2.6);txt(x,y,fmt(row.weight)+' 斤',17);
+      }
+    }
+  },1-.56*f);
+  const kg=pending?pending.row.weight:0;
+  txt(171,674,fmt(phase==='weighing'?Math.round(kg*u):kg),25,'#bcff91',86);
+  if(phase==='result'||phase==='end'){coin(269,674);txt(314,674,'+'+historyRows.at(-1).coins,19)}
+  else txt(291,674,phase==='bargain'?`标价 ${pending.deal.list} 币`:phase==='ready'?'待上秤':'称重中',17,'#13483c');
+  if(phase==='ready'||phase==='weighing')txt(210,742,phase==='weighing'?'称重中…':miss?'没切到，划过食材再松手':'按住划一刀，松手上秤',20);
+  if(!reduced.matches)confetti(t-party);
+}
+$('save').onclick=()=>saveTicket('老板，切两斤','今天赚了 '+slip.money+' 币',slip.rows,$('rank').textContent,'收摊小票');
+start();runScene(renderCut);
+
+</script>
+</body>
+</html>
